@@ -16,6 +16,9 @@ import {
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { useStore } from '@/context/StoreContext';
 
+const MARQUEE_TEXT =
+  'DISCOVER EVERYDAY ELEGANCE  ✦  COMPLIMENTARY SHIPPING ON ORDERS ABOVE ₹999';
+
 const SHOP_DROPDOWN = [
   { label: 'Shop All Footwear', href: '/shop', desc: 'Complete seasonal catalogue' },
   { label: "Men's Collection", href: '/men', desc: 'Loafers, Oxfords, sneakers & slides' },
@@ -69,9 +72,15 @@ export const Navbar: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-50 w-full">
-      {/* Announcement Bar */}
-      <div className="bg-[#44372D] text-[#F5F1E9] text-[10px] sm:text-[11px] tracking-[0.2em] uppercase py-2 px-4 text-center font-medium">
-        Discover Everyday Elegance | Complimentary Shipping on Orders Above ₹999
+      {/* Moving Seamless Announcement Strip */}
+      <div className="marquee-wrapper overflow-hidden bg-[#44372D] text-[#F5F1E9] py-2 select-none">
+        <div className="marquee-track text-[10px] sm:text-[11px] tracking-[0.22em] uppercase font-medium">
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className="whitespace-nowrap px-10">
+              {MARQUEE_TEXT}
+            </span>
+          ))}
+        </div>
       </div>
 
       {/* Main Navigation */}
@@ -87,7 +96,7 @@ export const Navbar: React.FC = () => {
           <button
             type="button"
             onClick={() => setMobileOpen((p) => !p)}
-            className="lg:hidden p-2 -ml-2 text-[#44372D] hover:text-[#C3A36B] transition-colors min-w-[40px] min-h-[40px] flex items-center justify-center"
+            className="lg:hidden p-2 -ml-2 rounded-[var(--radius-button)] text-[#44372D] hover:text-[#C3A36B] transition-colors min-w-[40px] min-h-[40px] flex items-center justify-center"
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileOpen}
           >
@@ -103,7 +112,7 @@ export const Navbar: React.FC = () => {
             <BrandLogo variant="header" />
           </Link>
 
-          {/* Center: Desktop Navigation with Hover Underline & Collections Dropdown */}
+          {/* Center: Desktop Navigation */}
           <nav className="hidden lg:flex items-center gap-7 xl:gap-9" aria-label="Main Navigation">
             <Link
               href="/"
@@ -115,7 +124,7 @@ export const Navbar: React.FC = () => {
             >
               HOME
               <span
-                className={`absolute left-0 right-0 bottom-0 h-[1.5px] bg-[#C3A36B] transition-transform duration-300 origin-left ${
+                className={`absolute left-0 right-0 bottom-0 h-[1.5px] bg-[#C3A36B] rounded-full transition-transform duration-300 origin-left ${
                   pathname === '/' ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-100'
                 }`}
               />
@@ -143,7 +152,7 @@ export const Navbar: React.FC = () => {
                   strokeWidth={1.6}
                 />
                 <span
-                  className={`absolute left-0 right-0 bottom-0 h-[1.5px] bg-[#C3A36B] transition-transform duration-300 origin-left ${
+                  className={`absolute left-0 right-0 bottom-0 h-[1.5px] bg-[#C3A36B] rounded-full transition-transform duration-300 origin-left ${
                     isShopActive || shopOpen ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-100'
                   }`}
                 />
@@ -152,13 +161,13 @@ export const Navbar: React.FC = () => {
               <AnimatePresence>
                 {shopOpen && (
                   <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 6 }}
-                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                     className="absolute top-full left-1/2 -translate-x-1/2 pt-3 w-72 z-50"
                   >
-                    <div className="bg-[#FFFFFF] border border-[#E6DED1] shadow-[0_18px_40px_rgba(68,55,45,0.10)] py-2">
+                    <div className="bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-dropdown)] shadow-[0_18px_40px_rgba(68,55,45,0.10)] overflow-hidden py-1.5">
                       {SHOP_DROPDOWN.map((item) => (
                         <Link
                           key={item.href}
@@ -193,7 +202,7 @@ export const Navbar: React.FC = () => {
                 >
                   {item.label}
                   <span
-                    className={`absolute left-0 right-0 bottom-0 h-[1.5px] bg-[#C3A36B] transition-transform duration-300 origin-left ${
+                    className={`absolute left-0 right-0 bottom-0 h-[1.5px] bg-[#C3A36B] rounded-full transition-transform duration-300 origin-left ${
                       active ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-100'
                     }`}
                   />
@@ -207,7 +216,7 @@ export const Navbar: React.FC = () => {
             <button
               type="button"
               onClick={() => setSearchOpen((p) => !p)}
-              className="p-2.5 text-[#44372D] hover:text-[#C3A36B] transition-colors"
+              className="p-2.5 rounded-[var(--radius-button)] text-[#44372D] hover:text-[#C3A36B] transition-colors active:scale-95"
               aria-label="Search collection"
             >
               <Search className="w-[18px] h-[18px]" strokeWidth={1.5} />
@@ -215,7 +224,7 @@ export const Navbar: React.FC = () => {
 
             <Link
               href="/account"
-              className="p-2.5 text-[#44372D] hover:text-[#C3A36B] transition-colors"
+              className="p-2.5 rounded-[var(--radius-button)] text-[#44372D] hover:text-[#C3A36B] transition-colors active:scale-95"
               aria-label="Customer Account"
             >
               <User className="w-[18px] h-[18px]" strokeWidth={1.5} />
@@ -223,7 +232,7 @@ export const Navbar: React.FC = () => {
 
             <Link
               href="/account#wishlist"
-              className="relative p-2.5 text-[#44372D] hover:text-[#C3A36B] transition-colors hidden sm:inline-flex"
+              className="relative p-2.5 rounded-[var(--radius-button)] text-[#44372D] hover:text-[#C3A36B] transition-colors hidden sm:inline-flex active:scale-95"
               aria-label="Wishlist"
             >
               <Heart className="w-[18px] h-[18px]" strokeWidth={1.5} />
@@ -235,50 +244,58 @@ export const Navbar: React.FC = () => {
             <button
               type="button"
               onClick={() => setCartDrawerOpen(true)}
-              className="relative inline-flex items-center gap-1.5 p-2 text-[#44372D] hover:text-[#C3A36B] transition-colors"
+              className="relative inline-flex items-center gap-1.5 p-2 rounded-[var(--radius-button)] text-[#44372D] hover:text-[#C3A36B] transition-colors active:scale-95"
               aria-label={`Shopping bag with ${cartCount} items`}
             >
               <ShoppingBag className="w-[18px] h-[18px]" strokeWidth={1.5} />
-              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#44372D] text-[#F5F1E9] text-[10px] font-medium flex items-center justify-center">
+              <motion.span
+                key={cartCount}
+                initial={{ scale: 0.72, opacity: 0.6 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#44372D] text-[#F5F1E9] text-[10px] font-medium flex items-center justify-center"
+              >
                 {cartCount}
-              </span>
+              </motion.span>
             </button>
           </div>
         </div>
 
-        {/* Search Overlay */}
+        {/* Search Overlay (fade + scale) */}
         <AnimatePresence>
           {searchOpen && (
             <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25 }}
-              className="overflow-hidden border-t border-[#E6DED1] bg-[#FFFFFF]"
+              initial={{ opacity: 0, y: -6, scale: 0.99 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.99 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className="border-t border-[#E6DED1] bg-[#FFFFFF]"
             >
               <form
                 onSubmit={handleSearch}
                 className="max-w-3xl mx-auto px-4 sm:px-6 py-4 flex items-center gap-3"
               >
-                <Search className="w-4 h-4 text-[#8B8175] shrink-0" strokeWidth={1.5} />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search loafers, sneakers, slides, men, women, or colours..."
-                  autoFocus
-                  className="w-full bg-transparent text-sm text-[#44372D] placeholder:text-[#8B8175] focus:outline-none py-1.5"
-                />
+                <div className="flex-1 flex items-center gap-2.5 bg-[#F5F1E9]/55 border border-[#E6DED1] rounded-[var(--radius-input)] px-3.5 py-2 focus-within:border-[#C3A36B] transition-colors">
+                  <Search className="w-4 h-4 text-[#8B8175] shrink-0" strokeWidth={1.5} />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search loafers, sneakers, slides, men, women, or colours..."
+                    autoFocus
+                    className="w-full bg-transparent text-sm text-[#44372D] placeholder:text-[#8B8175] focus:outline-none"
+                  />
+                </div>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 bg-[#44372D] text-[#F5F1E9] text-[11px] tracking-[0.16em] uppercase hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors shrink-0"
+                  className="px-5 py-2.5 rounded-[var(--radius-button)] bg-[#44372D] text-[#F5F1E9] text-[11px] tracking-[0.16em] uppercase hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors active:scale-[0.98] shrink-0"
                 >
                   Search
                 </button>
                 <button
                   type="button"
                   onClick={() => setSearchOpen(false)}
-                  className="p-2 text-[#8B8175] hover:text-[#44372D]"
+                  className="p-2 rounded-[var(--radius-button)] text-[#8B8175] hover:text-[#44372D]"
                   aria-label="Close search"
                 >
                   <X className="w-4 h-4" />
@@ -330,13 +347,13 @@ export const Navbar: React.FC = () => {
                 <div className="pt-4 grid grid-cols-2 gap-3">
                   <Link
                     href="/login"
-                    className="py-3.5 border border-[#44372D] text-center text-[11px] tracking-[0.16em] uppercase text-[#44372D]"
+                    className="py-3.5 rounded-[var(--radius-button)] border border-[#44372D] text-center text-[11px] tracking-[0.16em] uppercase text-[#44372D]"
                   >
                     Sign In
                   </Link>
                   <Link
                     href="/cart"
-                    className="py-3.5 bg-[#44372D] text-[#F5F1E9] text-center text-[11px] tracking-[0.16em] uppercase"
+                    className="py-3.5 rounded-[var(--radius-button)] bg-[#44372D] text-[#F5F1E9] text-center text-[11px] tracking-[0.16em] uppercase"
                   >
                     Bag ({cartCount})
                   </Link>

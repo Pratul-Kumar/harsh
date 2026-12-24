@@ -181,7 +181,7 @@ export default function CheckoutPage() {
 
         <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           {/* Left Form */}
-          <div className="lg:col-span-7 bg-[#FFFFFF] border border-[#E6DED1] p-7 sm:p-10 space-y-7">
+          <div className="lg:col-span-7 bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-7 sm:p-10 space-y-7">
             <h2 className="font-serif text-2xl text-[#44372D]">Delivery Details</h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -194,7 +194,7 @@ export default function CheckoutPage() {
                   required
                   value={form.fullName}
                   onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                  className="w-full px-4 py-3 bg-[#F5F1E9]/40 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
+                  className="w-full px-4 py-3 rounded-[var(--radius-input)] bg-[#F5F1E9]/40 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
                 />
               </div>
               <div>
@@ -208,7 +208,7 @@ export default function CheckoutPage() {
                   value={form.mobile}
                   onChange={(e) => setForm({ ...form, mobile: e.target.value })}
                   placeholder="10-digit mobile"
-                  className="w-full px-4 py-3 bg-[#F5F1E9]/40 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
+                  className="w-full px-4 py-3 rounded-[var(--radius-input)] bg-[#F5F1E9]/40 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -220,7 +220,7 @@ export default function CheckoutPage() {
                   required
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  className="w-full px-4 py-3 bg-[#F5F1E9]/40 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
+                  className="w-full px-4 py-3 rounded-[var(--radius-input)] bg-[#F5F1E9]/40 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
                 />
               </div>
               <div>
@@ -232,7 +232,7 @@ export default function CheckoutPage() {
                   required
                   value={form.houseFlat}
                   onChange={(e) => setForm({ ...form, houseFlat: e.target.value })}
-                  className="w-full px-4 py-3 bg-[#F5F1E9]/40 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
+                  className="w-full px-4 py-3 rounded-[var(--radius-input)] bg-[#F5F1E9]/40 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
                 />
               </div>
               <div>
@@ -244,7 +244,7 @@ export default function CheckoutPage() {
                   required
                   value={form.street}
                   onChange={(e) => setForm({ ...form, street: e.target.value })}
-                  className="w-full px-4 py-3 bg-[#F5F1E9]/40 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
+                  className="w-full px-4 py-3 rounded-[var(--radius-input)] bg-[#F5F1E9]/40 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
                 />
               </div>
               <div>
@@ -256,7 +256,7 @@ export default function CheckoutPage() {
                   required
                   value={form.city}
                   onChange={(e) => setForm({ ...form, city: e.target.value })}
-                  className="w-full px-4 py-3 bg-[#F5F1E9]/40 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
+                  className="w-full px-4 py-3 rounded-[var(--radius-input)] bg-[#F5F1E9]/40 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
                 />
               </div>
               <div>
@@ -268,7 +268,7 @@ export default function CheckoutPage() {
                   required
                   value={form.state}
                   onChange={(e) => setForm({ ...form, state: e.target.value })}
-                  className="w-full px-4 py-3 bg-[#F5F1E9]/40 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
+                  className="w-full px-4 py-3 rounded-[var(--radius-input)] bg-[#F5F1E9]/40 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
                 />
               </div>
               <div>
@@ -281,7 +281,7 @@ export default function CheckoutPage() {
                   maxLength={6}
                   value={form.pinCode}
                   onChange={(e) => setForm({ ...form, pinCode: e.target.value })}
-                  className="w-full px-4 py-3 bg-[#F5F1E9]/40 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
+                  className="w-full px-4 py-3 rounded-[var(--radius-input)] bg-[#F5F1E9]/40 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
                 />
               </div>
             </div>
@@ -327,7 +327,7 @@ export default function CheckoutPage() {
           </div>
 
           {/* Right Summary */}
-          <aside className="lg:col-span-5 bg-[#FFFFFF] border border-[#E6DED1] p-7 sm:p-9 space-y-6">
+          <aside className="lg:col-span-5 bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-7 sm:p-9 space-y-6">
             <h2 className="font-serif text-2xl text-[#44372D] border-b border-[#E6DED1] pb-4">
               Order Summary
             </h2>
@@ -375,7 +375,7 @@ export default function CheckoutPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-4 bg-[#44372D] text-[#F5F1E9] text-xs tracking-[0.18em] uppercase font-semibold hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors inline-flex items-center justify-center gap-2 disabled:opacity-60"
+              className="w-full py-4 rounded-[var(--radius-button)] bg-[#44372D] text-[#F5F1E9] text-xs tracking-[0.18em] uppercase font-semibold hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors active:scale-[0.985] inline-flex items-center justify-center gap-2 disabled:opacity-60"
             >
               <Lock className="w-3.5 h-3.5" />
               {submitting ? 'Processing...' : 'Confirm Order'}

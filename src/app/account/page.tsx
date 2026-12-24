@@ -353,7 +353,7 @@ export default function AccountPage() {
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-[#FFFFFF] border border-[#E6DED1] max-w-lg w-full p-7 space-y-5 shadow-2xl">
+          <div className="bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-modal)] max-w-lg w-full p-7 space-y-5 shadow-2xl">
             <div className="flex items-start justify-between border-b border-[#E6DED1] pb-4">
               <div>
                 <p className="text-[10px] tracking-[0.2em] uppercase text-[#C3A36B] font-semibold">

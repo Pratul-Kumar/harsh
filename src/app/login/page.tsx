@@ -109,7 +109,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@example.com"
-                className="w-full px-4 py-3.5 bg-[#FFFFFF] border border-[#E6DED1] text-sm text-[#44372D] focus:outline-none focus:border-[#C3A36B]"
+                className="w-full px-4 py-3.5 rounded-[var(--radius-input)] bg-[#FFFFFF] border border-[#E6DED1] text-sm text-[#44372D] focus:outline-none focus:border-[#C3A36B]"
               />
             </div>
 
@@ -131,7 +131,7 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full px-4 py-3.5 bg-[#FFFFFF] border border-[#E6DED1] text-sm text-[#44372D] focus:outline-none focus:border-[#C3A36B]"
+                className="w-full px-4 py-3.5 rounded-[var(--radius-input)] bg-[#FFFFFF] border border-[#E6DED1] text-sm text-[#44372D] focus:outline-none focus:border-[#C3A36B]"
               />
             </div>
 
@@ -145,7 +145,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-4 bg-[#44372D] text-[#F5F1E9] text-xs tracking-[0.2em] uppercase font-semibold hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors disabled:opacity-60"
+              className="w-full py-4 rounded-[var(--radius-button)] bg-[#44372D] text-[#F5F1E9] text-xs tracking-[0.2em] uppercase font-semibold hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors active:scale-[0.985] disabled:opacity-60"
             >
               {loading ? 'Signing In...' : 'SIGN IN'}
             </button>
@@ -153,7 +153,7 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={handleGoogleLogin}
-              className="w-full py-3.5 border border-[#44372D] bg-[#FFFFFF] text-[#44372D] text-xs tracking-[0.18em] uppercase font-medium hover:bg-[#EAE3D8] transition-colors"
+              className="w-full py-3.5 rounded-[var(--radius-button)] border border-[#44372D] bg-[#FFFFFF] text-[#44372D] text-xs tracking-[0.18em] uppercase font-medium hover:bg-[#EAE3D8] transition-colors active:scale-[0.985]"
             >
               Continue With Google
             </button>

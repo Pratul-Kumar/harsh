@@ -65,7 +65,7 @@ export default function RegisterPage() {
 
   return (
     <div className="min-h-[85vh] bg-[#F5F1E9] flex items-center justify-center px-4 py-16">
-      <div className="w-full max-w-lg bg-[#FFFFFF] border border-[#E6DED1] p-8 sm:p-12 space-y-7">
+      <div className="w-full max-w-lg bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-modal)] p-8 sm:p-12 space-y-7">
         <div className="space-y-3">
           <BrandLogo variant="header" />
           <p className="text-[11px] tracking-[0.24em] uppercase text-[#C3A36B] font-semibold pt-1">
@@ -84,7 +84,7 @@ export default function RegisterPage() {
               required
               value={form.fullName}
               onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-              className="w-full px-4 py-3 bg-[#F5F1E9]/45 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
+              className="w-full px-4 py-3 rounded-[var(--radius-input)] bg-[#F5F1E9]/45 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
             />
           </div>
 
@@ -98,7 +98,7 @@ export default function RegisterPage() {
                 required
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
-                className="w-full px-4 py-3 bg-[#F5F1E9]/45 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
+                className="w-full px-4 py-3 rounded-[var(--radius-input)] bg-[#F5F1E9]/45 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
               />
             </div>
             <div>
@@ -111,7 +111,7 @@ export default function RegisterPage() {
                 maxLength={10}
                 value={form.mobile}
                 onChange={(e) => setForm({ ...form, mobile: e.target.value })}
-                className="w-full px-4 py-3 bg-[#F5F1E9]/45 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
+                className="w-full px-4 py-3 rounded-[var(--radius-input)] bg-[#F5F1E9]/45 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
               />
             </div>
           </div>
@@ -126,7 +126,7 @@ export default function RegisterPage() {
                 required
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
-                className="w-full px-4 py-3 bg-[#F5F1E9]/45 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
+                className="w-full px-4 py-3 rounded-[var(--radius-input)] bg-[#F5F1E9]/45 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
               />
             </div>
             <div>
@@ -138,7 +138,7 @@ export default function RegisterPage() {
                 required
                 value={form.confirmPassword}
                 onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
-                className="w-full px-4 py-3 bg-[#F5F1E9]/45 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
+                className="w-full px-4 py-3 rounded-[var(--radius-input)] bg-[#F5F1E9]/45 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
               />
             </div>
           </div>
@@ -180,7 +180,7 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-4 bg-[#44372D] text-[#F5F1E9] text-xs tracking-[0.18em] uppercase font-semibold hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors disabled:opacity-60"
+            className="w-full py-4 rounded-[var(--radius-button)] bg-[#44372D] text-[#F5F1E9] text-xs tracking-[0.18em] uppercase font-semibold hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors active:scale-[0.985] disabled:opacity-60"
           >
             {loading ? 'Creating Account...' : 'Create Account'}
           </button>

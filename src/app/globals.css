@@ -1,5 +1,27 @@
 @import "tailwindcss";
 
+:root {
+  --color-ivory: #F5F1E9;
+  --color-beige: #EAE3D8;
+  --color-gold: #C3A36B;
+  --color-espresso: #44372D;
+  --color-warm-grey: #8B8175;
+  --color-surface: #FFFFFF;
+  --color-border: #E6DED1;
+
+  --radius-product: 10px;
+  --radius-image: 8px;
+  --radius-button: 7px;
+  --radius-input: 6px;
+  --radius-editorial: 12px;
+  --radius-modal: 10px;
+  --radius-dropdown: 10px;
+  --radius-drawer: 12px;
+  --radius-category: 12px;
+
+  --ease-luxury: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @theme {
   --color-ivory: #F5F1E9;
   --color-beige: #EAE3D8;
@@ -29,4 +51,42 @@
     background-color: rgba(195, 163, 107, 0.25);
     color: #44372D;
   }
+}
+
+/* Seamless slow announcement bar marquee */
+@keyframes lumisole-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: lumisole-marquee 34s linear infinite;
+  will-change: transform;
+}
+
+.marquee-wrapper:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    animation: none;
+    justify-content: center;
+    width: 100%;
+  }
+}
+
+/* Hide scrollbars cleanly for horizontal carousel */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

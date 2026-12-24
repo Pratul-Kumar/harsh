@@ -96,7 +96,7 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
           <div className="lg:col-span-7 space-y-4">
             <div
               onClick={() => setZoomed((z) => !z)}
-              className="relative aspect-[4/4.4] bg-[#FFFFFF] border border-[#E6DED1] overflow-hidden cursor-zoom-in"
+              className="relative aspect-[4/4.4] rounded-[var(--radius-editorial)] bg-[#FFFFFF] border border-[#E6DED1] overflow-hidden cursor-zoom-in"
               title="Click to toggle zoom"
             >
               <img
@@ -123,7 +123,7 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
                       setActiveImage(i);
                       setZoomed(false);
                     }}
-                    className={`aspect-square overflow-hidden border transition-all ${
+                    className={`aspect-square rounded-[var(--radius-image)] overflow-hidden border transition-all ${
                       activeImage === i
                         ? 'border-[#C3A36B] ring-1 ring-[#C3A36B]'
                         : 'border-[#E6DED1] opacity-75 hover:opacity-100'
@@ -137,7 +137,7 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
           </div>
 
           {/* Right: Details & Purchase */}
-          <div className="lg:col-span-5 bg-[#FFFFFF] border border-[#E6DED1] p-7 sm:p-9 space-y-6">
+          <div className="lg:col-span-5 bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-7 sm:p-9 space-y-6">
             <div className="space-y-3 border-b border-[#E6DED1] pb-5">
               <p className="text-[11px] tracking-[0.2em] uppercase text-[#C3A36B] font-semibold">
                 {product.category} · {product.subcategory}
@@ -214,7 +214,7 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
                         setQuantity(1);
                         setSizeError('');
                       }}
-                      className={`py-2.5 text-xs tracking-wider border transition-colors ${
+                      className={`py-2.5 rounded-[var(--radius-button)] text-xs tracking-wider border transition-colors ${
                         unavailable
                           ? 'border-[#E6DED1] text-[#8B8175]/45 line-through cursor-not-allowed bg-[#F5F1E9]/40'
                           : active
@@ -241,7 +241,7 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
               <span className="text-xs uppercase tracking-[0.16em] text-[#8B8175] font-semibold">
                 Quantity
               </span>
-              <div className="inline-flex items-center border border-[#E6DED1]">
+              <div className="inline-flex items-center border border-[#E6DED1] rounded-[var(--radius-input)] overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
@@ -270,7 +270,7 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
                 <button
                   type="button"
                   onClick={() => handleAddToBag(false)}
-                  className="flex-1 py-4 bg-[#44372D] text-[#F5F1E9] text-[11px] tracking-[0.18em] uppercase font-semibold hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors inline-flex items-center justify-center gap-2"
+                  className="flex-1 py-4 rounded-[var(--radius-button)] bg-[#44372D] text-[#F5F1E9] text-[11px] tracking-[0.18em] uppercase font-semibold hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors active:scale-[0.985] inline-flex items-center justify-center gap-2"
                 >
                   <ShoppingBag className="w-4 h-4" />
                   Add to Bag
@@ -279,7 +279,7 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
                   type="button"
                   onClick={() => toggleWishlist(product.id, product.name)}
                   aria-label="Toggle wishlist"
-                  className={`px-4 border flex items-center justify-center transition-colors ${
+                  className={`px-4 rounded-[var(--radius-button)] border flex items-center justify-center transition-colors ${
                     wishlisted
                       ? 'bg-[#44372D] border-[#44372D] text-[#C3A36B]'
                       : 'border-[#E6DED1] text-[#44372D] hover:border-[#C3A36B]'
@@ -292,7 +292,7 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
               <button
                 type="button"
                 onClick={() => handleAddToBag(true)}
-                className="w-full py-3.5 border border-[#44372D] text-[#44372D] text-[11px] tracking-[0.18em] uppercase font-semibold hover:bg-[#EAE3D8] transition-colors"
+                className="w-full py-3.5 rounded-[var(--radius-button)] border border-[#44372D] text-[#44372D] text-[11px] tracking-[0.18em] uppercase font-semibold hover:bg-[#EAE3D8] transition-colors active:scale-[0.985]"
               >
                 Buy Now
               </button>
@@ -310,11 +310,11 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
                   value={pinCode}
                   onChange={(e) => setPinCode(e.target.value)}
                   placeholder="Enter 6-digit PIN code"
-                  className="flex-1 px-3.5 py-2.5 bg-[#F5F1E9]/50 border border-[#E6DED1] text-xs text-[#44372D] focus:outline-none focus:border-[#C3A36B]"
+                  className="flex-1 px-3.5 py-2.5 rounded-[var(--radius-input)] bg-[#F5F1E9]/50 border border-[#E6DED1] text-xs text-[#44372D] focus:outline-none focus:border-[#C3A36B]"
                 />
                 <button
                   type="submit"
-                  className="px-4 py-2.5 border border-[#44372D] text-[11px] tracking-[0.14em] uppercase text-[#44372D] hover:bg-[#44372D] hover:text-[#F5F1E9] transition-colors"
+                  className="px-4 py-2.5 rounded-[var(--radius-button)] border border-[#44372D] text-[11px] tracking-[0.14em] uppercase text-[#44372D] hover:bg-[#44372D] hover:text-[#F5F1E9] transition-colors"
                 >
                   Check
                 </button>

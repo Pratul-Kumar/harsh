@@ -71,11 +71,11 @@ export default function CartPage() {
                 return (
                   <div
                     key={`${item.productId}-${item.size}`}
-                    className="bg-[#FFFFFF] border border-[#E6DED1] p-5 flex flex-col sm:flex-row gap-5 items-start sm:items-center"
+                    className="bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-5 flex flex-col sm:flex-row gap-5 items-start sm:items-center"
                   >
                     <Link
                       href={`/product/${item.slug}`}
-                      className="w-24 h-28 bg-[#EAE3D8]/40 shrink-0 overflow-hidden"
+                      className="w-24 h-28 rounded-[var(--radius-image)] bg-[#EAE3D8]/40 shrink-0 overflow-hidden"
                     >
                       <img
                         src={item.image}
@@ -165,7 +165,7 @@ export default function CartPage() {
             </div>
 
             {/* Summary */}
-            <aside className="lg:col-span-4 bg-[#FFFFFF] border border-[#E6DED1] p-7 space-y-6">
+            <aside className="lg:col-span-4 bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-7 space-y-6">
               <h2 className="font-serif text-2xl text-[#44372D] border-b border-[#E6DED1] pb-4">
                 Order Summary
               </h2>
@@ -178,11 +178,11 @@ export default function CartPage() {
                     value={couponInput}
                     onChange={(e) => setCouponInput(e.target.value)}
                     placeholder="Coupon code (e.g. LUMISOLE10)"
-                    className="flex-1 px-3 py-2.5 bg-[#F5F1E9]/50 border border-[#E6DED1] text-xs text-[#44372D] focus:outline-none focus:border-[#C3A36B]"
+                    className="flex-1 px-3 py-2.5 rounded-[var(--radius-input)] bg-[#F5F1E9]/50 border border-[#E6DED1] text-xs text-[#44372D] focus:outline-none focus:border-[#C3A36B]"
                   />
                   <button
                     type="submit"
-                    className="px-4 py-2.5 border border-[#44372D] text-[11px] tracking-[0.14em] uppercase text-[#44372D] hover:bg-[#44372D] hover:text-[#F5F1E9] transition-colors"
+                    className="px-4 py-2.5 rounded-[var(--radius-button)] border border-[#44372D] text-[11px] tracking-[0.14em] uppercase text-[#44372D] hover:bg-[#44372D] hover:text-[#F5F1E9] transition-colors"
                   >
                     Apply
                   </button>
@@ -239,7 +239,7 @@ export default function CartPage() {
 
               <Link
                 href="/checkout"
-                className="w-full py-4 bg-[#44372D] text-[#F5F1E9] text-center text-xs tracking-[0.18em] uppercase font-semibold hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors flex items-center justify-center gap-2"
+                className="w-full py-4 rounded-[var(--radius-button)] bg-[#44372D] text-[#F5F1E9] text-center text-xs tracking-[0.18em] uppercase font-semibold hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors active:scale-[0.985] flex items-center justify-center gap-2"
               >
                 Proceed to Checkout
                 <ArrowRight className="w-4 h-4" />

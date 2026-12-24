@@ -146,7 +146,7 @@ export const ShopCatalogClient: React.FC<ShopCatalogClientProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setCategory(tab.id as 'all' | CategorySlug)}
-                className={`px-5 py-2.5 text-[11px] tracking-[0.16em] uppercase border transition-colors ${
+                className={`px-5 py-2.5 rounded-[var(--radius-button)] text-[11px] tracking-[0.16em] uppercase border transition-colors ${
                   category === tab.id
                     ? 'bg-[#44372D] text-[#F5F1E9] border-[#44372D] font-semibold'
                     : 'bg-[#FFFFFF] text-[#44372D] border-[#E6DED1] hover:border-[#C3A36B]'
@@ -167,7 +167,7 @@ export const ShopCatalogClient: React.FC<ShopCatalogClientProps> = ({
                 key={g.id}
                 type="button"
                 onClick={() => setGender(g.id as 'all' | GenderSlug)}
-                className={`px-4 py-2.5 text-[11px] tracking-[0.16em] uppercase border transition-colors ${
+                className={`px-4 py-2.5 rounded-[var(--radius-button)] text-[11px] tracking-[0.16em] uppercase border transition-colors ${
                   gender === g.id
                     ? 'bg-[#C3A36B] text-[#44372D] border-[#C3A36B] font-semibold'
                     : 'bg-[#FFFFFF] text-[#8B8175] border-[#E6DED1] hover:border-[#C3A36B] hover:text-[#44372D]'
@@ -186,7 +186,7 @@ export const ShopCatalogClient: React.FC<ShopCatalogClientProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search collection..."
-                className="w-full pl-10 pr-4 py-2.5 bg-[#FFFFFF] border border-[#E6DED1] text-sm text-[#44372D] placeholder:text-[#8B8175] focus:outline-none focus:border-[#C3A36B]"
+                className="w-full pl-10 pr-4 py-2.5 rounded-[var(--radius-input)] bg-[#FFFFFF] border border-[#E6DED1] text-sm text-[#44372D] placeholder:text-[#8B8175] focus:outline-none focus:border-[#C3A36B]"
               />
             </div>
 
@@ -194,7 +194,7 @@ export const ShopCatalogClient: React.FC<ShopCatalogClientProps> = ({
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
               aria-label="Sort products"
-              className="px-4 py-2.5 bg-[#FFFFFF] border border-[#E6DED1] text-xs tracking-[0.12em] uppercase text-[#44372D] focus:outline-none focus:border-[#C3A36B]"
+              className="px-4 py-2.5 rounded-[var(--radius-input)] bg-[#FFFFFF] border border-[#E6DED1] text-xs tracking-[0.12em] uppercase text-[#44372D] focus:outline-none focus:border-[#C3A36B]"
             >
               <option value="popularity">Sort: Popularity</option>
               <option value="newest">Sort: Newest</option>
@@ -205,7 +205,7 @@ export const ShopCatalogClient: React.FC<ShopCatalogClientProps> = ({
             <button
               type="button"
               onClick={() => setFiltersOpen((p) => !p)}
-              className={`inline-flex items-center gap-2 px-5 py-2.5 border text-[11px] tracking-[0.16em] uppercase transition-colors ${
+              className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-[var(--radius-button)] border text-[11px] tracking-[0.16em] uppercase transition-colors ${
                 filtersOpen
                   ? 'bg-[#EAE3D8] border-[#44372D] text-[#44372D] font-semibold'
                   : 'bg-[#FFFFFF] border-[#E6DED1] text-[#44372D] hover:border-[#C3A36B]'
@@ -219,7 +219,7 @@ export const ShopCatalogClient: React.FC<ShopCatalogClientProps> = ({
 
         {/* Filter Panel */}
         {filtersOpen && (
-          <div className="bg-[#FFFFFF] border border-t-0 border-[#E6DED1] p-6 grid grid-cols-1 md:grid-cols-4 gap-6">
+          <div className="bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-modal)] mt-3 p-6 grid grid-cols-1 md:grid-cols-4 gap-6">
             <div>
               <p className="text-[11px] tracking-[0.16em] uppercase text-[#8B8175] font-semibold mb-2.5">
                 Price Range
@@ -362,7 +362,7 @@ export const ShopCatalogClient: React.FC<ShopCatalogClientProps> = ({
                 <button
                   type="button"
                   onClick={() => setVisibleCount((prev) => prev + 8)}
-                  className="px-8 py-3.5 border border-[#44372D] text-[#44372D] text-[11px] tracking-[0.2em] uppercase font-medium hover:bg-[#44372D] hover:text-[#F5F1E9] transition-colors"
+                  className="px-8 py-3.5 rounded-[var(--radius-button)] border border-[#44372D] text-[#44372D] text-[11px] tracking-[0.2em] uppercase font-medium hover:bg-[#44372D] hover:text-[#F5F1E9] transition-colors"
                 >
                   Load More Styles ({filtered.length - visibleCount} remaining)
                 </button>
