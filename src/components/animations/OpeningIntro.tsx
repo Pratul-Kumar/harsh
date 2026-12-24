@@ -35,33 +35,25 @@ export const OpeningIntro: React.FC = () => {
           className="fixed inset-0 z-[100] bg-[#F5F1E9] flex flex-col items-center justify-center px-6"
           aria-hidden="true"
         >
-          {/* Original LS Emblem */}
-          <motion.div
+          {/* Original Transparent LS Emblem */}
+          <motion.img
             initial={{ opacity: 0, scale: 0.94 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-            className="w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden border border-[#C3A36B]/50 bg-[#F5F1E9] shadow-[0_18px_40px_rgba(68,55,45,0.08)]"
-          >
-            <img
-              src="/brand/lumisole-logo.jpg"
-              alt="LUMISOLE Emblem"
-              className="w-full h-full object-cover scale-[1.52]"
-            />
-          </motion.div>
+            src="/brand/lumisole-logo.png"
+            alt="LUMISOLE Emblem"
+            className="w-24 h-24 sm:w-28 sm:h-28 object-contain"
+          />
 
-          {/* Official Wordmark Reveal */}
-          <motion.div
+          {/* Official Transparent Wordmark Reveal */}
+          <motion.img
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.35, duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-            className="mt-6 h-12 sm:h-14 w-[210px] sm:w-[250px] overflow-hidden"
-          >
-            <img
-              src="/brand/lumisole-wordmark.jpg"
-              alt="LUMISOLE"
-              className="w-full h-full object-cover scale-[1.5] mix-blend-multiply"
-            />
-          </motion.div>
+            src="/brand/lumisole-wordmark.png"
+            alt="LUMISOLE"
+            className="mt-5 h-11 sm:h-14 w-auto object-contain"
+          />
 
           {/* Tagline */}
           <motion.p

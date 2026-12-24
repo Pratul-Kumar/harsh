@@ -44,8 +44,8 @@ export const metadata: Metadata = {
     images: ['/images/campaigns/hero-footwear.jpg'],
   },
   icons: {
-    icon: '/brand/lumisole-logo.jpg',
-    apple: '/brand/lumisole-logo.jpg',
+    icon: '/brand/lumisole-logo.png',
+    apple: '/brand/lumisole-logo.png',
   },
 };
 

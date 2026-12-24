@@ -9,9 +9,9 @@ interface BrandLogoProps {
 }
 
 /**
- * Renders the EXACT uploaded watermark-free LUMISOLE brand assets:
- * - Emblem: /brand/lumisole-logo.jpg
- * - Wordmark: /brand/lumisole-wordmark.jpg
+ * Renders the EXACT uploaded LUMISOLE brand assets with transparent backgrounds:
+ * - Emblem: /brand/lumisole-logo.png (386x390 transparent PNG)
+ * - Wordmark: /brand/lumisole-wordmark.png (686x178 transparent PNG)
  */
 export const BrandLogo: React.FC<BrandLogoProps> = ({
   variant = 'header',
@@ -23,64 +23,38 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 
   if (isEmblemOnly) {
     return (
-      <div
-        className={`relative overflow-hidden rounded-full shrink-0 border border-[#E6DED1] bg-[#F5F1E9] w-10 h-10 ${className}`}
-      >
-        <img
-          src="/brand/lumisole-logo.jpg"
-          alt="LUMISOLE Official Emblem"
-          className="w-full h-full object-cover scale-[1.52] pointer-events-none"
-        />
-      </div>
-    );
-  }
-
-  if (isFooter) {
-    return (
-      <div className={`inline-flex items-center gap-3.5 select-none ${className}`}>
-        <div className="relative overflow-hidden rounded-full shrink-0 border border-[#C3A36B]/50 bg-[#F5F1E9] w-11 h-11">
-          <img
-            src="/brand/lumisole-logo.jpg"
-            alt="LUMISOLE Official Emblem"
-            className="w-full h-full object-cover scale-[1.52] pointer-events-none"
-          />
-        </div>
-        <div className="flex flex-col leading-none">
-          <span className="font-serif text-[22px] font-semibold tracking-[0.24em] uppercase text-[#F5F1E9]">
-            LUMISOLE
-          </span>
-          {showTagline && (
-            <span className="text-[9px] tracking-[0.24em] uppercase mt-1.5 font-medium text-[#C3A36B]">
-              Elegance in Every Step.
-            </span>
-          )}
-        </div>
-      </div>
+      <img
+        src="/brand/lumisole-logo.png"
+        alt="LUMISOLE Official Emblem"
+        className={`w-10 h-10 object-contain shrink-0 pointer-events-none select-none ${className}`}
+      />
     );
   }
 
   return (
     <div className={`inline-flex items-center gap-2.5 select-none ${className}`}>
-      {/* Official LS Emblem */}
-      <div className="relative overflow-hidden rounded-full shrink-0 border border-[#E6DED1] bg-[#F5F1E9] w-10 h-10">
-        <img
-          src="/brand/lumisole-logo.jpg"
-          alt="LUMISOLE Official Emblem"
-          className="w-full h-full object-cover scale-[1.52] pointer-events-none"
-        />
-      </div>
+      <img
+        src="/brand/lumisole-logo.png"
+        alt="LUMISOLE Official Emblem"
+        className={`${
+          isFooter ? 'w-11 h-11' : 'w-9 h-9 sm:w-10 sm:h-10'
+        } object-contain shrink-0 pointer-events-none`}
+      />
 
-      {/* Official LUMISOLE Wordmark (seamless blend on ivory/white) */}
       <div className="flex flex-col leading-none">
-        <div className="relative h-7 sm:h-8 w-[124px] sm:w-[140px] overflow-hidden">
-          <img
-            src="/brand/lumisole-wordmark.jpg"
-            alt="LUMISOLE"
-            className="w-full h-full object-cover scale-[1.5] mix-blend-multiply pointer-events-none"
-          />
-        </div>
+        <img
+          src="/brand/lumisole-wordmark.png"
+          alt="LUMISOLE"
+          className={`${
+            isFooter ? 'h-8 sm:h-9 brightness-125' : 'h-7 sm:h-8'
+          } w-auto object-contain object-left pointer-events-none`}
+        />
         {showTagline && (
-          <span className="text-[9px] tracking-[0.24em] uppercase mt-0.5 font-medium text-[#8B8175]">
+          <span
+            className={`text-[9px] tracking-[0.24em] uppercase mt-1.5 font-medium ${
+              isFooter ? 'text-[#C3A36B]' : 'text-[#8B8175]'
+            }`}
+          >
             Elegance in Every Step.
           </span>
         )}
