@@ -6,6 +6,7 @@ import { addDemoOrder, getDemoOrders, getDemoProducts } from '@/data/store';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { sendOrderNotificationEmails } from '@/lib/email/orderEmails';
+import { mapSupabaseOrder } from '@/lib/utils/orderMapper';
 import type { Order, OrderItem } from '@/types/ecommerce';
 
 export async function GET() {
@@ -26,7 +27,7 @@ export async function GET() {
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
-    return NextResponse.json({ orders: data ?? [] });
+    return NextResponse.json({ orders: (data ?? []).map(mapSupabaseOrder) });
   }
 
   return NextResponse.json({ orders: getDemoOrders(), configured: false });

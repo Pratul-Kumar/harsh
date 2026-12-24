@@ -5,6 +5,8 @@ export type OrderStatus =
   | 'Pending'
   | 'Confirmed'
   | 'Processing'
+  | 'Processed'
+  | 'In Transit'
   | 'Shipped'
   | 'Delivered'
   | 'Cancelled';

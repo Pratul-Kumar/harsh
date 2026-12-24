@@ -18,6 +18,8 @@ const ORDER_STATUSES: OrderStatus[] = [
   'Pending',
   'Confirmed',
   'Processing',
+  'Processed',
+  'In Transit',
   'Shipped',
   'Delivered',
   'Cancelled',
@@ -109,13 +111,14 @@ export const AdminDashboardClient: React.FC<AdminDashboardClientProps> = ({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ orderId, orderStatus: nextStatus }),
     });
+    const data = await res.json().catch(() => ({}));
     if (res.ok) {
       setOrders((prev) =>
         prev.map((o) => (o.id === orderId ? { ...o, orderStatus: nextStatus } : o))
       );
       showFeedback(`Updated order status to ${nextStatus}.`);
     } else {
-      showFeedback('Unable to update order status.', true);
+      showFeedback(data.error || 'Unable to update order status.', true);
     }
   };
 
@@ -582,6 +585,7 @@ export const AdminDashboardClient: React.FC<AdminDashboardClientProps> = ({
                 <tr>
                   <th className="p-4">Order #</th>
                   <th className="p-4">Customer</th>
+                  <th className="p-4">Items &amp; Address</th>
                   <th className="p-4">Total</th>
                   <th className="p-4">Payment</th>
                   <th className="p-4">Status</th>
@@ -590,24 +594,56 @@ export const AdminDashboardClient: React.FC<AdminDashboardClientProps> = ({
               <tbody className="divide-y divide-[#E6DED1]/70">
                 {orders.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="p-8 text-center text-[#8B8175]">
+                    <td colSpan={6} className="p-8 text-center text-[#8B8175]">
                       No orders recorded yet.
                     </td>
                   </tr>
                 ) : (
                   orders.map((o) => (
                     <tr key={o.id}>
-                      <td className="p-4 font-medium text-[#44372D]">{o.orderNumber}</td>
-                      <td className="p-4">{o.customerName}</td>
-                      <td className="p-4">{formatINR(o.totalAmount)}</td>
-                      <td className="p-4 uppercase text-xs">{o.paymentMethod}</td>
+                      <td className="p-4 font-medium text-[#44372D] whitespace-nowrap">
+                        <div>{o.orderNumber}</div>
+                        <div className="text-[11px] text-[#8B8175]">
+                          {new Date(o.createdAt).toLocaleDateString('en-IN')}
+                        </div>
+                      </td>
+                      <td className="p-4">
+                        <div className="font-medium text-[#44372D]">{o.customerName}</div>
+                        <div className="text-[11px] text-[#8B8175]">{o.customerEmail}</div>
+                        <div className="text-[11px] text-[#8B8175]">{o.customerMobile}</div>
+                      </td>
+                      <td className="p-4 text-xs text-[#8B8175] max-w-xs">
+                        {o.items?.length > 0 ? (
+                          <div className="space-y-0.5 text-[#44372D]">
+                            {o.items.map((it, idx) => (
+                              <div key={idx}>
+                                {it.productName} ({it.size}) × {it.quantity}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <span>—</span>
+                        )}
+                        {o.shippingAddress?.city && (
+                          <div className="text-[11px] mt-1">
+                            {o.shippingAddress.city}, {o.shippingAddress.state} – {o.shippingAddress.pinCode}
+                          </div>
+                        )}
+                      </td>
+                      <td className="p-4 whitespace-nowrap font-medium text-[#44372D]">
+                        {formatINR(o.totalAmount ?? 0)}
+                      </td>
+                      <td className="p-4 uppercase text-xs whitespace-nowrap">
+                        <div>{o.paymentMethod}</div>
+                        <div className="text-[10px] text-[#8B8175]">{o.paymentStatus}</div>
+                      </td>
                       <td className="p-4">
                         <select
                           value={o.orderStatus}
                           onChange={(e) =>
                             handleStatusChange(o.id, e.target.value as OrderStatus)
                           }
-                          className="border border-[#E6DED1] px-2.5 py-1 text-xs bg-[#F5F1E9]/40"
+                          className="border border-[#E6DED1] rounded-[6px] px-2.5 py-1.5 text-xs bg-[#F5F1E9]/40 focus:outline-none focus:border-[#C3A36B]"
                         >
                           {ORDER_STATUSES.map((s) => (
                             <option key={s} value={s}>

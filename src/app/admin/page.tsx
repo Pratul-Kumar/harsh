@@ -4,6 +4,7 @@ import { ShieldAlert } from 'lucide-react';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { getDemoProducts } from '@/data/store';
+import { mapSupabaseOrder } from '@/lib/utils/orderMapper';
 import { AdminDashboardClient } from '@/components/admin/AdminDashboardClient';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 
@@ -105,13 +106,13 @@ export default async function AdminPage() {
 
   const { data: ordersData } = await admin
     .from('orders')
-    .select('*')
+    .select('*, order_items(*)')
     .order('created_at', { ascending: false });
 
   return (
     <AdminDashboardClient
       initialProducts={getDemoProducts()}
-      initialOrders={(ordersData as never[]) ?? []}
+      initialOrders={(ordersData ?? []).map(mapSupabaseOrder)}
       adminEmail={user.email ?? 'Admin'}
     />
   );
