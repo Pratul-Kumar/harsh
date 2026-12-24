@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { AlertCircle, Check, Eye, EyeOff } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { registerSchema } from '@/lib/validations/schemas';
@@ -21,6 +22,7 @@ function getPasswordStrength(pw: string): { score: number; label: string; color:
 }
 
 export default function RegisterPage() {
+  const router = useRouter();
   const [form, setForm] = useState({
     fullName: '',
     email: '',
@@ -58,7 +60,7 @@ export default function RegisterPage() {
     }
 
     setLoading(true);
-    const { error: signUpError } = await supabase.auth.signUp({
+    const { data, error: signUpError } = await supabase.auth.signUp({
       email: parsed.data.email.trim().toLowerCase(),
       password: parsed.data.password,
       options: {
@@ -73,6 +75,13 @@ export default function RegisterPage() {
 
     if (signUpError) {
       setError(signUpError.message);
+      return;
+    }
+
+    if (data.session) {
+      setSuccess('Account created! Taking you to your account...');
+      router.push('/account');
+      router.refresh();
       return;
     }
 
