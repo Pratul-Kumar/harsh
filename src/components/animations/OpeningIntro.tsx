@@ -4,7 +4,6 @@ import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 
 const SESSION_KEY = 'lumisole_intro_seen';
-const BRAND_LETTERS = ['L', 'U', 'M', 'I', 'S', 'O', 'L', 'E'];
 
 export const OpeningIntro: React.FC = () => {
   const shouldReduceMotion = useReducedMotion();
@@ -46,28 +45,23 @@ export const OpeningIntro: React.FC = () => {
             <img
               src="/brand/lumisole-logo.jpg"
               alt="LUMISOLE Emblem"
-              className="w-full h-full object-cover scale-[1.82]"
+              className="w-full h-full object-cover scale-[1.52]"
             />
           </motion.div>
 
-          {/* Wordmark Letter Reveal */}
-          <div className="mt-7 flex items-center gap-[0.28em] pl-[0.28em]">
-            {BRAND_LETTERS.map((char, idx) => (
-              <motion.span
-                key={`${char}-${idx}`}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  delay: 0.35 + idx * 0.055,
-                  duration: 0.5,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                className="font-serif text-3xl sm:text-4xl font-semibold text-[#44372D]"
-              >
-                {char}
-              </motion.span>
-            ))}
-          </div>
+          {/* Official Wordmark Reveal */}
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.35, duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+            className="mt-6 h-12 sm:h-14 w-[210px] sm:w-[250px] overflow-hidden"
+          >
+            <img
+              src="/brand/lumisole-wordmark.jpg"
+              alt="LUMISOLE"
+              className="w-full h-full object-cover scale-[1.5] mix-blend-multiply"
+            />
+          </motion.div>
 
           {/* Tagline */}
           <motion.p
