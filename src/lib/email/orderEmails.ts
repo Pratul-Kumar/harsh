@@ -205,33 +205,39 @@ export async function sendOrderNotificationEmails(order: Order): Promise<{
   }
 
   const provider = isGmailConfigured() ? 'gmail' : 'resend';
-  const ownerEmail = process.env.OWNER_ORDER_EMAIL || process.env.GMAIL_USER;
+  const rawOwners = process.env.OWNER_ORDER_EMAIL || process.env.GMAIL_USER || '';
+  const ownerEmails = rawOwners
+    .split(',')
+    .map((e) => e.trim())
+    .filter((e) => e.includes('@'));
 
-  const [customerRes, ownerRes] = await Promise.all([
+  const [customerRes, ...ownerResults] = await Promise.all([
     sendEmail({
       to: order.customerEmail,
       subject: `LUMISOLE Order Confirmed — ${order.orderNumber}`,
       html: buildCustomerHtml(order),
     }),
-    ownerEmail
-      ? sendEmail({
-          to: ownerEmail,
-          subject: `New Order ${order.orderNumber} — ${formatINR(order.totalAmount)} (${order.customerName})`,
-          html: buildOwnerHtml(order),
-        })
-      : Promise.resolve<{ ok: boolean; error?: string }>({ ok: false }),
+    ...ownerEmails.map((ownerAddr) =>
+      sendEmail({
+        to: ownerAddr,
+        subject: `New Order ${order.orderNumber} — ${formatINR(order.totalAmount)} (${order.customerName})`,
+        html: buildOwnerHtml(order),
+      })
+    ),
   ]);
 
   if (!customerRes.ok) {
     console.error(`Customer email failed (${provider}):`, customerRes.error);
   }
-  if (ownerEmail && !ownerRes.ok) {
-    console.error(`Owner email failed (${provider}):`, ownerRes.error);
-  }
+  ownerResults.forEach((res, idx) => {
+    if (!res.ok) {
+      console.error(`Owner email failed (${provider}) for ${ownerEmails[idx]}:`, res.error);
+    }
+  });
 
   return {
     customerSent: customerRes.ok,
-    ownerSent: ownerRes.ok,
+    ownerSent: ownerResults.some((r) => r.ok),
     provider,
   };
 }
