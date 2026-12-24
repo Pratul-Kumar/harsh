@@ -11,7 +11,7 @@ export const Footer: React.FC = () => {
           <div className="lg:col-span-4 space-y-5">
             <BrandLogo variant="footer" showTagline />
             <p className="text-sm text-[#EAE3D8]/80 leading-relaxed max-w-sm">
-              LUMISOLE is an international footwear house dedicated to timeless proportions, quiet luxury, and everyday comfort.
+              LUMISOLE is an Indian footwear house dedicated to timeless proportions, quiet luxury, and everyday comfort.
             </p>
             <div className="pt-1 flex items-center gap-4 text-xs tracking-[0.16em] uppercase">
               <a

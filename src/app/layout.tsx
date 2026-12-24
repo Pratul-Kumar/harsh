@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     template: '%s | LUMISOLE',
   },
   description:
-    'LUMISOLE is an international premium footwear house offering timeless shoes and slippers thoughtfully designed for everyday comfort and contemporary elegance.',
+    'LUMISOLE is an Indian premium footwear house offering timeless shoes and slippers thoughtfully designed for everyday comfort and contemporary elegance.',
   alternates: {
     canonical: '/',
   },
@@ -33,14 +33,14 @@ export const metadata: Metadata = {
         url: '/images/campaigns/hero-footwear.jpg',
         width: 1200,
         height: 630,
-        alt: 'LUMISOLE International Premium Footwear',
+        alt: 'LUMISOLE — Indian Premium Footwear House',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'LUMISOLE — Elegance in Every Step',
-    description: 'International premium footwear house — shoes & slippers.',
+    description: 'Indian premium footwear house — shoes & slippers.',
     images: ['/images/campaigns/hero-footwear.jpg'],
   },
   icons: {

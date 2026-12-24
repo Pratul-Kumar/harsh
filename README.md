@@ -1,4 +1,4 @@
-# LUMISOLE — International Premium Footwear E-Commerce
+# LUMISOLE — Indian Premium Footwear E-Commerce
 
 **Tagline:** Elegance in Every Step.
 

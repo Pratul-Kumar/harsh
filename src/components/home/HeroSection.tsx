@@ -30,7 +30,7 @@ export const HeroSection: React.FC = () => {
               className="inline-flex items-center gap-3 text-[11px] tracking-[0.26em] uppercase text-[#8B8175] font-medium"
             >
               <span className="w-8 h-[1px] bg-[#C3A36B]" />
-              International Footwear House
+              Indian Footwear House
             </motion.div>
 
             <motion.h1
