@@ -405,6 +405,53 @@ export default function AccountPage() {
               )}
             </div>
 
+            {/* Order Status Timeline */}
+            {selectedOrder.orderStatus !== 'Cancelled' ? (
+              <div className="pt-2 space-y-2">
+                <p className="text-[10px] tracking-[0.18em] uppercase text-[#8B8175] font-semibold">
+                  Fulfillment Progress
+                </p>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(['Confirmed', 'Processing', 'In Transit', 'Delivered'] as const).map(
+                    (step, idx) => {
+                      const orderFlow = [
+                        'Pending',
+                        'Confirmed',
+                        'Processing',
+                        'Processed',
+                        'In Transit',
+                        'Shipped',
+                        'Delivered',
+                      ];
+                      const currentIdx = orderFlow.indexOf(selectedOrder.orderStatus);
+                      const stepIdx = orderFlow.indexOf(step);
+                      const reached = currentIdx >= stepIdx;
+                      return (
+                        <div key={step} className="space-y-1">
+                          <div
+                            className={`h-1.5 rounded-full transition-colors ${
+                              reached ? 'bg-[#C3A36B]' : 'bg-[#E6DED1]'
+                            }`}
+                          />
+                          <p
+                            className={`text-[9px] uppercase tracking-wider ${
+                              reached ? 'text-[#44372D] font-semibold' : 'text-[#8B8175]'
+                            } ${idx === 3 ? 'text-right' : ''}`}
+                          >
+                            {step}
+                          </p>
+                        </div>
+                      );
+                    }
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="p-2.5 rounded-[6px] bg-[#9E3B33]/10 text-xs text-[#9E3B33]">
+                This order has been cancelled.
+              </div>
+            )}
+
             <div className="border-t border-[#E6DED1] pt-4 space-y-2 text-sm">
               {selectedOrder.items?.map((item, idx) => (
                 <div key={idx} className="flex justify-between">

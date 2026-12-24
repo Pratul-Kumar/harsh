@@ -64,7 +64,7 @@ export const CartDrawer: React.FC = () => {
             </div>
 
             {cart.length > 0 && (
-              <div className="px-6 py-3 bg-[#EAE3D8]/70 border-b border-[#E6DED1] text-xs text-[#44372D]">
+              <div className="px-6 py-3 bg-[#EAE3D8]/70 border-b border-[#E6DED1] text-xs text-[#44372D] space-y-2">
                 {remainingForFreeShipping === 0 ? (
                   <p className="tracking-wide">
                     You have unlocked <strong className="font-semibold">Complimentary Shipping</strong>.
@@ -74,6 +74,14 @@ export const CartDrawer: React.FC = () => {
                     Add <strong>{formatINR(remainingForFreeShipping)}</strong> more for complimentary shipping.
                   </p>
                 )}
+                <div className="w-full h-1.5 bg-[#FFFFFF]/80 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-[#C3A36B] rounded-full transition-all duration-500 ease-out"
+                    style={{
+                      width: `${Math.min(100, (subtotal / FREE_SHIPPING_THRESHOLD) * 100)}%`,
+                    }}
+                  />
+                </div>
               </div>
             )}
 
