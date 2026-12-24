@@ -1,13 +1,55 @@
+import nodemailer from 'nodemailer';
 import { formatINR } from '@/lib/utils/format';
 import type { Order } from '@/types/ecommerce';
 
 const RESEND_API_URL = 'https://api.resend.com/emails';
 
-export function isEmailConfigured(): boolean {
+export function isGmailConfigured(): boolean {
+  return Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
+}
+
+export function isResendConfigured(): boolean {
   return Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
 }
 
-async function sendResendEmail(params: {
+export function isEmailConfigured(): boolean {
+  return isGmailConfigured() || isResendConfigured();
+}
+
+async function sendViaGmail(params: {
+  to: string;
+  subject: string;
+  html: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const user = process.env.GMAIL_USER;
+  const pass = process.env.GMAIL_APP_PASSWORD;
+  if (!user || !pass) {
+    return { ok: false, error: 'Gmail SMTP not configured.' };
+  }
+
+  try {
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user, pass },
+    });
+
+    await transporter.sendMail({
+      from: `LUMISOLE <${user}>`,
+      to: params.to,
+      subject: params.subject,
+      html: params.html,
+    });
+
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Gmail SMTP error',
+    };
+  }
+}
+
+async function sendViaResend(params: {
   to: string;
   subject: string;
   html: string;
@@ -15,7 +57,7 @@ async function sendResendEmail(params: {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
   if (!apiKey || !from) {
-    return { ok: false, error: 'Email service not configured.' };
+    return { ok: false, error: 'Resend not configured.' };
   }
 
   try {
@@ -44,6 +86,17 @@ async function sendResendEmail(params: {
       error: err instanceof Error ? err.message : 'Network error sending email',
     };
   }
+}
+
+async function sendEmail(params: {
+  to: string;
+  subject: string;
+  html: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (isGmailConfigured()) {
+    return sendViaGmail(params);
+  }
+  return sendViaResend(params);
 }
 
 function buildOrderItemsHtml(order: Order): string {
@@ -139,28 +192,29 @@ function buildOwnerHtml(order: Order): string {
 }
 
 /**
- * Sends order confirmation email to the customer and an alert email to the store owner.
- * Never throws — returns delivery statuses so order creation stays reliable.
+ * Sends order confirmation email to the customer and alert email to the owner.
+ * Prefers Gmail SMTP (works for any recipient without a custom domain), falls back to Resend.
  */
 export async function sendOrderNotificationEmails(order: Order): Promise<{
   customerSent: boolean;
   ownerSent: boolean;
-  configured: boolean;
+  provider: 'gmail' | 'resend' | 'none';
 }> {
   if (!isEmailConfigured()) {
-    return { customerSent: false, ownerSent: false, configured: false };
+    return { customerSent: false, ownerSent: false, provider: 'none' };
   }
 
-  const ownerEmail = process.env.OWNER_ORDER_EMAIL;
+  const provider = isGmailConfigured() ? 'gmail' : 'resend';
+  const ownerEmail = process.env.OWNER_ORDER_EMAIL || process.env.GMAIL_USER;
 
   const [customerRes, ownerRes] = await Promise.all([
-    sendResendEmail({
+    sendEmail({
       to: order.customerEmail,
       subject: `LUMISOLE Order Confirmed — ${order.orderNumber}`,
       html: buildCustomerHtml(order),
     }),
     ownerEmail
-      ? sendResendEmail({
+      ? sendEmail({
           to: ownerEmail,
           subject: `New Order ${order.orderNumber} — ${formatINR(order.totalAmount)} (${order.customerName})`,
           html: buildOwnerHtml(order),
@@ -169,15 +223,15 @@ export async function sendOrderNotificationEmails(order: Order): Promise<{
   ]);
 
   if (!customerRes.ok) {
-    console.error('Customer email failed:', customerRes.error);
+    console.error(`Customer email failed (${provider}):`, customerRes.error);
   }
   if (ownerEmail && !ownerRes.ok) {
-    console.error('Owner email failed:', ownerRes.error);
+    console.error(`Owner email failed (${provider}):`, ownerRes.error);
   }
 
   return {
     customerSent: customerRes.ok,
     ownerSent: ownerRes.ok,
-    configured: true,
+    provider,
   };
 }
