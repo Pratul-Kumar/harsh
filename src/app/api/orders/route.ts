@@ -5,6 +5,7 @@ import { calculateShipping, generateOrderNumber } from '@/lib/utils/format';
 import { addDemoOrder, getDemoOrders, getDemoProducts } from '@/data/store';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { sendOrderNotificationEmails } from '@/lib/email/orderEmails';
 import type { Order, OrderItem } from '@/types/ecommerce';
 
 export async function GET() {
@@ -196,7 +197,9 @@ export async function POST(request: Request) {
       addDemoOrder(order);
     }
 
-    return NextResponse.json({ order }, { status: 201 });
+    const emailStatus = await sendOrderNotificationEmails(order);
+
+    return NextResponse.json({ order, emailStatus }, { status: 201 });
   } catch {
     return NextResponse.json({ error: 'Unable to create order' }, { status: 400 });
   }
