@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { motion } from 'framer-motion';
 import {
   LogOut,
   Package,
@@ -13,6 +14,9 @@ import {
   RefreshCw,
   AlertCircle,
   X,
+  ArrowRight,
+  ShoppingBag,
+  ShieldCheck,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useStore } from '@/context/StoreContext';
@@ -23,6 +27,17 @@ import { formatINR } from '@/lib/utils/format';
 import type { Order } from '@/types/ecommerce';
 
 type TabId = 'overview' | 'orders' | 'wishlist' | 'addresses' | 'settings';
+
+const STATUS_BADGE_STYLES: Record<string, string> = {
+  Pending: 'bg-[#F5F1E9] text-[#8B8175] border-[#E6DED1]',
+  Confirmed: 'bg-[#EAE3D8]/70 text-[#44372D] border-[#C3A36B]/50',
+  Processing: 'bg-[#C3A36B]/15 text-[#44372D] border-[#C3A36B]',
+  Processed: 'bg-[#C3A36B]/20 text-[#44372D] border-[#C3A36B]',
+  'In Transit': 'bg-[#44372D]/10 text-[#44372D] border-[#44372D]/30',
+  Shipped: 'bg-[#44372D]/12 text-[#44372D] border-[#44372D]/40',
+  Delivered: 'bg-[#44372D] text-[#F5F1E9] border-[#44372D]',
+  Cancelled: 'bg-[#9E3B33]/10 text-[#9E3B33] border-[#9E3B33]/30',
+};
 
 export default function AccountPage() {
   const router = useRouter();
@@ -43,14 +58,19 @@ export default function AccountPage() {
 
     try {
       const supabase = createClient();
+
+      // Run auth check and orders fetch in parallel for faster loading
+      const [authRes, ordersRes] = await Promise.all([
+        supabase ? supabase.auth.getUser() : Promise.resolve(null),
+        fetch('/api/orders', { cache: 'no-store' }),
+      ]);
+
       if (!supabase) {
         setAuthConfigured(false);
         setUserEmail(null);
       } else {
         setAuthConfigured(true);
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
+        const user = authRes?.data?.user;
         if (user) {
           setUserEmail(user.email ?? null);
           setUserName(
@@ -64,14 +84,13 @@ export default function AccountPage() {
         }
       }
 
-      const res = await fetch('/api/orders', { cache: 'no-store' });
-      if (res.status === 401) {
+      if (ordersRes.status === 401) {
         setOrders([]);
-      } else if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
+      } else if (!ordersRes.ok) {
+        const errData = await ordersRes.json().catch(() => ({}));
         setOrdersError(errData.error || 'Unable to load orders right now.');
       } else {
-        const data = await res.json();
+        const data = await ordersRes.json();
         setOrders(Array.isArray(data.orders) ? data.orders : []);
       }
     } catch {
@@ -95,138 +114,203 @@ export default function AccountPage() {
   };
 
   const wishlistedProducts = SAMPLE_PRODUCTS.filter((p) => wishlist.includes(p.id));
+  const recentOrders = tab === 'overview' ? orders.slice(0, 3) : orders;
+
+  const totalSpent = orders
+    .filter((o) => o.orderStatus !== 'Cancelled')
+    .reduce((sum, o) => sum + (o.totalAmount ?? 0), 0);
 
   return (
-    <div className="min-h-screen bg-[#F5F1E9] py-12 lg:py-16">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 space-y-8">
-        {/* Account Header */}
-        <div className="bg-[#FFFFFF] border border-[#E6DED1] p-7 sm:p-9 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-          <div className="flex items-center gap-5">
-            <BrandLogo variant="emblem" />
-            <div>
-              <p className="text-[11px] tracking-[0.22em] uppercase text-[#C3A36B] font-semibold">
-                Customer Account
+    <div className="min-h-screen bg-[#F5F1E9] py-10 lg:py-14">
+      <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-10 space-y-7">
+        {/* Refined Editorial Account Header */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+          className="bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-editorial)] p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-[0_6px_28px_rgba(68,55,45,0.04)]"
+        >
+          <div className="flex items-center gap-4 sm:gap-5">
+            <div className="p-1 rounded-full border border-[#E6DED1] bg-[#F5F1E9]/60 shrink-0">
+              <BrandLogo variant="emblem" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] tracking-[0.24em] uppercase text-[#C3A36B] font-semibold">
+                {userEmail ? 'LUMISOLE Private Account' : 'Customer Account'}
               </p>
-              <h1 className="font-serif text-3xl sm:text-4xl text-[#44372D] mt-0.5">
+              <h1 className="font-serif text-3xl sm:text-4xl text-[#44372D] leading-tight truncate">
                 {userEmail ? userName : 'Welcome to LUMISOLE'}
               </h1>
-              <p className="text-xs text-[#8B8175] mt-1">
+              <p className="text-xs text-[#8B8175] mt-1 truncate">
                 {userEmail
-                  ? userEmail
+                  ? `${userEmail}${userMobile ? ` · ${userMobile}` : ''}`
                   : authConfigured
-                  ? 'Sign in to access your orders, saved addresses, and profile.'
-                  : 'Supabase Auth is not yet configured. Wishlist items are saved locally.'}
+                  ? 'Sign in to track orders, manage addresses, and sync your wishlist.'
+                  : 'Wishlist items are saved locally in this browser.'}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Link
+              href="/shop"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[var(--radius-button)] bg-[#F5F1E9] border border-[#E6DED1] text-[11px] tracking-[0.16em] uppercase font-medium text-[#44372D] hover:border-[#C3A36B] transition-colors"
+            >
+              <ShoppingBag className="w-3.5 h-3.5 text-[#C3A36B]" strokeWidth={1.6} />
+              Shop
+            </Link>
             {userEmail ? (
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-[var(--radius-button)] border border-[#44372D] text-xs tracking-[0.16em] uppercase text-[#44372D] hover:bg-[#44372D] hover:text-[#F5F1E9] transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[var(--radius-button)] border border-[#44372D] text-[11px] tracking-[0.16em] uppercase font-medium text-[#44372D] hover:bg-[#44372D] hover:text-[#F5F1E9] transition-colors"
               >
-                <LogOut className="w-4 h-4" />
+                <LogOut className="w-3.5 h-3.5" strokeWidth={1.6} />
                 Sign Out
               </button>
             ) : (
               <>
                 <Link
                   href="/register"
-                  className="px-5 py-3 rounded-[var(--radius-button)] border border-[#44372D] text-[#44372D] text-xs tracking-[0.16em] uppercase hover:bg-[#EAE3D8] transition-colors"
+                  className="px-5 py-2.5 rounded-[var(--radius-button)] border border-[#44372D] text-[#44372D] text-[11px] tracking-[0.16em] uppercase font-medium hover:bg-[#EAE3D8] transition-colors"
                 >
                   Create Account
                 </Link>
                 <Link
                   href="/login"
-                  className="px-6 py-3 rounded-[var(--radius-button)] bg-[#44372D] text-[#F5F1E9] text-xs tracking-[0.16em] uppercase hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors"
+                  className="px-5 py-2.5 rounded-[var(--radius-button)] bg-[#44372D] text-[#F5F1E9] text-[11px] tracking-[0.16em] uppercase font-semibold hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors"
                 >
                   Sign In
                 </Link>
               </>
             )}
           </div>
-        </div>
+        </motion.div>
 
-        {/* Navigation Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-[#E6DED1] pb-4">
+        {/* Soft-Corner Pill Navigation Tabs */}
+        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
           {[
             { id: 'overview', label: 'Overview', icon: User },
-            { id: 'orders', label: `My Orders (${orders.length})`, icon: Package },
+            { id: 'orders', label: `Orders (${orders.length})`, icon: Package },
             { id: 'wishlist', label: `Wishlist (${wishlistedProducts.length})`, icon: Heart },
-            { id: 'addresses', label: 'Saved Addresses', icon: MapPin },
+            { id: 'addresses', label: 'Addresses', icon: MapPin },
             { id: 'settings', label: 'Settings', icon: Settings },
           ].map((item) => {
             const Icon = item.icon;
+            const active = tab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id as TabId)}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 text-[11px] tracking-[0.16em] uppercase border transition-colors ${
-                  tab === item.id
-                    ? 'bg-[#44372D] text-[#F5F1E9] border-[#44372D] font-semibold'
-                    : 'bg-[#FFFFFF] text-[#44372D] border-[#E6DED1] hover:border-[#C3A36B]'
+                className={`shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-[var(--radius-button)] text-[11px] tracking-[0.15em] uppercase border transition-all duration-200 ${
+                  active
+                    ? 'bg-[#44372D] text-[#F5F1E9] border-[#44372D] font-semibold shadow-[0_4px_14px_rgba(68,55,45,0.14)]'
+                    : 'bg-[#FFFFFF] text-[#8B8175] border-[#E6DED1] hover:border-[#C3A36B] hover:text-[#44372D]'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" strokeWidth={1.5} />
+                <Icon className="w-3.5 h-3.5" strokeWidth={1.6} />
                 {item.label}
               </button>
             );
           })}
         </div>
 
-        {/* Overview Tab */}
+        {/* OVERVIEW: Compact Stats + Recent Orders Preview */}
         {tab === 'overview' && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="bg-[#FFFFFF] border border-[#E6DED1] p-7 space-y-2">
-              <p className="text-[11px] tracking-[0.18em] uppercase text-[#8B8175]">Orders</p>
-              <p className="font-serif text-4xl text-[#44372D]">{orders.length}</p>
-              <button
-                type="button"
-                onClick={() => setTab('orders')}
-                className="text-xs uppercase tracking-wider text-[#C3A36B] hover:text-[#44372D]"
-              >
-                View History →
-              </button>
-            </div>
-            <div className="bg-[#FFFFFF] border border-[#E6DED1] p-7 space-y-2">
-              <p className="text-[11px] tracking-[0.18em] uppercase text-[#8B8175]">Saved Wishlist</p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+            <button
+              type="button"
+              onClick={() => setTab('orders')}
+              className="text-left group bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-6 transition-all duration-300 hover:border-[#C3A36B] hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(68,55,45,0.06)] space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] tracking-[0.2em] uppercase text-[#8B8175] font-semibold">
+                  Total Orders
+                </span>
+                <span className="w-9 h-9 rounded-[8px] bg-[#F5F1E9] flex items-center justify-center text-[#C3A36B]">
+                  <Package className="w-4 h-4" strokeWidth={1.5} />
+                </span>
+              </div>
+              <p className="font-serif text-4xl text-[#44372D]">
+                {loading ? '—' : orders.length}
+              </p>
+              <span className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-[#C3A36B] group-hover:text-[#44372D] font-medium">
+                {totalSpent > 0 ? `${formatINR(totalSpent)} spent` : 'View history'}
+                <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab('wishlist')}
+              className="text-left group bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-6 transition-all duration-300 hover:border-[#C3A36B] hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(68,55,45,0.06)] space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] tracking-[0.2em] uppercase text-[#8B8175] font-semibold">
+                  Saved Wishlist
+                </span>
+                <span className="w-9 h-9 rounded-[8px] bg-[#F5F1E9] flex items-center justify-center text-[#C3A36B]">
+                  <Heart className="w-4 h-4" strokeWidth={1.5} />
+                </span>
+              </div>
               <p className="font-serif text-4xl text-[#44372D]">{wishlistedProducts.length}</p>
-              <button
-                type="button"
-                onClick={() => setTab('wishlist')}
-                className="text-xs uppercase tracking-wider text-[#C3A36B] hover:text-[#44372D]"
-              >
-                View Wishlist →
-              </button>
-            </div>
-            <div className="bg-[#FFFFFF] border border-[#E6DED1] p-7 space-y-2">
-              <p className="text-[11px] tracking-[0.18em] uppercase text-[#8B8175]">Profile Status</p>
-              <p className="font-serif text-2xl text-[#44372D] pt-1">
-                {userEmail ? 'Verified Session' : 'Guest'}
+              <span className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-[#C3A36B] group-hover:text-[#44372D] font-medium">
+                View saved pairs
+                <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab('settings')}
+              className="text-left group bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-6 transition-all duration-300 hover:border-[#C3A36B] hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(68,55,45,0.06)] space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] tracking-[0.2em] uppercase text-[#8B8175] font-semibold">
+                  Account Status
+                </span>
+                <span className="w-9 h-9 rounded-[8px] bg-[#F5F1E9] flex items-center justify-center text-[#C3A36B]">
+                  <ShieldCheck className="w-4 h-4" strokeWidth={1.5} />
+                </span>
+              </div>
+              <p className="font-serif text-3xl text-[#44372D] pt-1">
+                {userEmail ? 'Active Member' : 'Guest'}
               </p>
-              <p className="text-xs text-[#8B8175]">
-                {userMobile || 'Add contact details in Settings.'}
-              </p>
-            </div>
+              <span className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-[#C3A36B] group-hover:text-[#44372D] font-medium">
+                Manage profile
+                <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </button>
           </div>
         )}
 
-        {/* Orders Tab */}
+        {/* ORDERS SECTION (Recent on Overview, Full on Orders tab) */}
         {(tab === 'orders' || tab === 'overview') && (
           <section className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-serif text-3xl text-[#44372D]">My Orders</h2>
-              <button
-                type="button"
-                onClick={loadAccount}
-                className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.14em] text-[#8B8175] hover:text-[#44372D]"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                Refresh
-              </button>
+              <h2 className="font-serif text-2xl sm:text-3xl text-[#44372D]">
+                {tab === 'overview' ? 'Recent Orders' : 'All Orders'}
+              </h2>
+              <div className="flex items-center gap-4">
+                {tab === 'overview' && orders.length > 3 && (
+                  <button
+                    type="button"
+                    onClick={() => setTab('orders')}
+                    className="text-[11px] uppercase tracking-[0.14em] text-[#C3A36B] hover:text-[#44372D] font-semibold"
+                  >
+                    View All ({orders.length})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={loadAccount}
+                  className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-[#8B8175] hover:text-[#44372D]"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                  Refresh
+                </button>
+              </div>
             </div>
 
             {loading ? (
@@ -234,72 +318,86 @@ export default function AccountPage() {
                 {[0, 1].map((i) => (
                   <div
                     key={i}
-                    className="bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    className="bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                   >
                     <div className="space-y-2">
                       <div className="skeleton h-3 w-32 rounded-[4px]" />
                       <div className="skeleton h-4 w-48 rounded-[4px]" />
                     </div>
-                    <div className="flex items-center gap-4">
-                      <div className="skeleton h-7 w-24 rounded-[5px]" />
+                    <div className="flex items-center gap-3">
+                      <div className="skeleton h-7 w-24 rounded-[6px]" />
                       <div className="skeleton h-5 w-16 rounded-[4px]" />
                     </div>
                   </div>
                 ))}
               </div>
             ) : ordersError ? (
-              <div className="bg-[#FFFFFF] border border-[#9E3B33]/30 p-8 text-center space-y-4">
+              <div className="bg-[#FFFFFF] border border-[#9E3B33]/30 rounded-[var(--radius-product)] p-8 text-center space-y-4">
                 <AlertCircle className="w-7 h-7 text-[#9E3B33] mx-auto" />
                 <p className="text-sm text-[#9E3B33]">{ordersError}</p>
                 <button
                   type="button"
                   onClick={loadAccount}
-                  className="px-6 py-2.5 bg-[#44372D] text-[#F5F1E9] text-xs uppercase tracking-[0.16em]"
+                  className="px-6 py-2.5 rounded-[var(--radius-button)] bg-[#44372D] text-[#F5F1E9] text-xs uppercase tracking-[0.16em]"
                 >
                   Retry
                 </button>
               </div>
-            ) : orders.length === 0 ? (
-              <div className="bg-[#FFFFFF] border border-[#E6DED1] p-10 text-center space-y-3">
+            ) : recentOrders.length === 0 ? (
+              <div className="bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-10 text-center space-y-3">
+                <Package className="w-8 h-8 text-[#C3A36B] mx-auto" strokeWidth={1.3} />
                 <p className="font-serif text-2xl text-[#44372D]">No orders placed yet</p>
-                <p className="text-sm text-[#8B8175]">
-                  Once you confirm an order, tracking details and receipts appear here.
+                <p className="text-sm text-[#8B8175] max-w-sm mx-auto">
+                  Once you confirm an order, your live tracking timeline and receipts will appear here.
                 </p>
                 <Link
                   href="/shop"
-                  className="inline-block mt-2 px-6 py-3 bg-[#44372D] text-[#F5F1E9] text-xs tracking-[0.16em] uppercase"
+                  className="inline-flex items-center gap-2 mt-2 px-6 py-3 rounded-[var(--radius-button)] bg-[#44372D] text-[#F5F1E9] text-[11px] tracking-[0.16em] uppercase hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors"
                 >
                   Explore Footwear
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
             ) : (
               <div className="space-y-3">
-                {orders.map((order) => (
+                {recentOrders.map((order) => (
                   <div
                     key={order.id}
-                    className="bg-[#FFFFFF] border border-[#E6DED1] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    className="bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors hover:border-[#C3A36B]"
                   >
-                    <div>
-                      <p className="text-xs tracking-[0.16em] uppercase text-[#C3A36B] font-semibold">
-                        {order.orderNumber}
-                      </p>
-                      <p className="text-sm text-[#44372D] mt-1">
-                        {order.items?.length ?? 0} item(s) · {order.paymentMethod?.toUpperCase()}
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <p className="text-xs tracking-[0.16em] uppercase text-[#C3A36B] font-semibold">
+                          {order.orderNumber}
+                        </p>
+                        <span className="text-[11px] text-[#8B8175]">
+                          · {new Date(order.createdAt).toLocaleDateString('en-IN')}
+                        </span>
+                      </div>
+                      <p className="text-sm text-[#44372D]">
+                        {order.items?.length > 0
+                          ? order.items.map((i) => `${i.productName} (${i.size})`).join(', ')
+                          : `${order.paymentMethod?.toUpperCase()} Order`}
                       </p>
                     </div>
-                    <div className="flex flex-wrap items-center gap-4">
-                      <span className="px-3 py-1 bg-[#F5F1E9] border border-[#E6DED1] text-xs uppercase tracking-wider text-[#44372D]">
+                    <div className="flex flex-wrap items-center gap-3.5 shrink-0">
+                      <span
+                        className={`px-3 py-1 rounded-[6px] border text-[10px] uppercase tracking-[0.14em] font-semibold ${
+                          STATUS_BADGE_STYLES[order.orderStatus] ??
+                          'bg-[#F5F1E9] text-[#44372D] border-[#E6DED1]'
+                        }`}
+                      >
                         {order.orderStatus}
                       </span>
-                      <span className="font-medium text-[#44372D]">
+                      <span className="font-semibold text-sm text-[#44372D]">
                         {formatINR(order.totalAmount)}
                       </span>
                       <button
                         type="button"
                         onClick={() => setSelectedOrder(order)}
-                        className="text-xs uppercase tracking-wider text-[#44372D] underline hover:text-[#C3A36B]"
+                        className="px-3.5 py-1.5 rounded-[var(--radius-button)] border border-[#E6DED1] text-[11px] uppercase tracking-[0.12em] text-[#44372D] hover:border-[#44372D] transition-colors"
                       >
-                        Details
+                        Track
                       </button>
                     </div>
                   </div>
@@ -309,66 +407,85 @@ export default function AccountPage() {
           </section>
         )}
 
-        {/* Wishlist Tab */}
-        <section
-          id="wishlist"
-          className={`space-y-5 ${tab !== 'wishlist' && tab !== 'overview' ? 'hidden' : ''}`}
-        >
-          <h2 className="font-serif text-3xl text-[#44372D] border-b border-[#E6DED1] pb-3">
-            Wishlist ({wishlistedProducts.length})
-          </h2>
+        {/* WISHLIST TAB */}
+        {tab === 'wishlist' && (
+          <section id="wishlist" className="space-y-5">
+            <h2 className="font-serif text-2xl sm:text-3xl text-[#44372D]">
+              Saved Wishlist ({wishlistedProducts.length})
+            </h2>
 
-          {wishlistedProducts.length === 0 ? (
-            <div className="bg-[#FFFFFF] border border-[#E6DED1] p-10 text-center space-y-3">
-              <p className="font-serif text-2xl text-[#44372D]">Your wishlist is empty</p>
-              <p className="text-sm text-[#8B8175]">
-                Tap the heart icon on any silhouette to save it for later.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {wishlistedProducts.map((p) => (
-                <ProductCard key={p.id} product={p} />
-              ))}
-            </div>
-          )}
-        </section>
+            {wishlistedProducts.length === 0 ? (
+              <div className="bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-12 text-center space-y-3">
+                <Heart className="w-8 h-8 text-[#C3A36B] mx-auto" strokeWidth={1.3} />
+                <p className="font-serif text-2xl text-[#44372D]">Your wishlist is empty</p>
+                <p className="text-sm text-[#8B8175]">
+                  Tap the heart icon on any silhouette to save it here.
+                </p>
+                <Link
+                  href="/shop"
+                  className="inline-block mt-2 px-6 py-3 rounded-[var(--radius-button)] bg-[#44372D] text-[#F5F1E9] text-[11px] tracking-[0.16em] uppercase"
+                >
+                  Browse Collection
+                </Link>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                {wishlistedProducts.map((p) => (
+                  <ProductCard key={p.id} product={p} />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
-        {/* Addresses Tab */}
+        {/* ADDRESSES TAB */}
         {tab === 'addresses' && (
-          <div className="bg-[#FFFFFF] border border-[#E6DED1] p-8 space-y-3">
+          <div className="bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-8 sm:p-10 space-y-3 max-w-2xl">
             <h2 className="font-serif text-2xl text-[#44372D]">Saved Addresses</h2>
-            <p className="text-sm text-[#8B8175]">
+            <p className="text-sm text-[#8B8175] leading-relaxed">
               {userEmail
-                ? 'No saved delivery addresses yet. Addresses entered during checkout will be associated with your account.'
-                : 'Sign in with a verified LUMISOLE account to save delivery addresses.'}
+                ? 'Addresses used during checkout are recorded with each order for quick fulfillment across India.'
+                : 'Sign in to view delivery addresses associated with your LUMISOLE orders.'}
             </p>
           </div>
         )}
 
-        {/* Settings Tab */}
+        {/* SETTINGS TAB */}
         {tab === 'settings' && (
-          <div className="bg-[#FFFFFF] border border-[#E6DED1] p-8 space-y-4 max-w-xl">
+          <div className="bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-8 sm:p-10 space-y-5 max-w-xl">
             <h2 className="font-serif text-2xl text-[#44372D]">Account Settings</h2>
-            <div className="space-y-2 text-sm text-[#8B8175]">
-              <p>
-                <strong className="text-[#44372D]">Name:</strong> {userName}
-              </p>
-              <p>
-                <strong className="text-[#44372D]">Email:</strong> {userEmail ?? 'Not signed in'}
-              </p>
-              <p>
-                <strong className="text-[#44372D]">Password:</strong>{' '}
-                <Link href="/forgot-password" className="underline text-[#44372D]">
+            <div className="space-y-3 text-sm divide-y divide-[#E6DED1]/70">
+              <div className="flex justify-between py-2">
+                <span className="text-[#8B8175]">Name</span>
+                <span className="font-medium text-[#44372D]">{userName}</span>
+              </div>
+              <div className="flex justify-between py-2">
+                <span className="text-[#8B8175]">Email</span>
+                <span className="font-medium text-[#44372D]">
+                  {userEmail ?? 'Not signed in'}
+                </span>
+              </div>
+              <div className="flex justify-between py-2">
+                <span className="text-[#8B8175]">Mobile</span>
+                <span className="font-medium text-[#44372D]">
+                  {userMobile || 'Not provided'}
+                </span>
+              </div>
+              <div className="flex justify-between py-2">
+                <span className="text-[#8B8175]">Password</span>
+                <Link
+                  href="/forgot-password"
+                  className="text-[#44372D] underline hover:text-[#C3A36B]"
+                >
                   Reset password
                 </Link>
-              </p>
+              </div>
             </div>
           </div>
         )}
       </div>
 
-      {/* Order Details Modal */}
+      {/* Order Details & Tracking Modal */}
       {selectedOrder && (
         <div
           className="fixed inset-0 z-50 bg-[#44372D]/50 backdrop-blur-xs flex items-center justify-center p-4"
@@ -379,7 +496,7 @@ export default function AccountPage() {
             <div className="flex items-start justify-between border-b border-[#E6DED1] pb-4">
               <div>
                 <p className="text-[10px] tracking-[0.2em] uppercase text-[#C3A36B] font-semibold">
-                  Order Details
+                  Order Tracking
                 </p>
                 <h3 className="font-serif text-2xl text-[#44372D]">
                   {selectedOrder.orderNumber}
@@ -395,34 +512,15 @@ export default function AccountPage() {
               </button>
             </div>
 
-            <div className="space-y-2 text-xs text-[#8B8175]">
-              <p>
-                <strong className="text-[#44372D]">Status:</strong> {selectedOrder.orderStatus}
-              </p>
-              <p>
-                <strong className="text-[#44372D]">Payment:</strong>{' '}
-                {selectedOrder.paymentMethod.toUpperCase()} ({selectedOrder.paymentStatus})
-              </p>
-              {selectedOrder.shippingAddress && (
-                <p>
-                  <strong className="text-[#44372D]">Ship To:</strong>{' '}
-                  {selectedOrder.shippingAddress.houseFlat}, {selectedOrder.shippingAddress.street},{' '}
-                  {selectedOrder.shippingAddress.city}, {selectedOrder.shippingAddress.state} –{' '}
-                  {selectedOrder.shippingAddress.pinCode}
-                </p>
-              )}
-            </div>
-
-            {/* Order Status Timeline */}
             {selectedOrder.orderStatus !== 'Cancelled' ? (
-              <div className="pt-2 space-y-2">
+              <div className="space-y-2">
                 <p className="text-[10px] tracking-[0.18em] uppercase text-[#8B8175] font-semibold">
                   Fulfillment Progress
                 </p>
                 <div className="grid grid-cols-4 gap-1.5">
                   {(['Confirmed', 'Processing', 'In Transit', 'Delivered'] as const).map(
                     (step, idx) => {
-                      const orderFlow = [
+                      const flow = [
                         'Pending',
                         'Confirmed',
                         'Processing',
@@ -431,9 +529,8 @@ export default function AccountPage() {
                         'Shipped',
                         'Delivered',
                       ];
-                      const currentIdx = orderFlow.indexOf(selectedOrder.orderStatus);
-                      const stepIdx = orderFlow.indexOf(step);
-                      const reached = currentIdx >= stepIdx;
+                      const reached =
+                        flow.indexOf(selectedOrder.orderStatus) >= flow.indexOf(step);
                       return (
                         <div key={step} className="space-y-1">
                           <div
@@ -459,6 +556,21 @@ export default function AccountPage() {
                 This order has been cancelled.
               </div>
             )}
+
+            <div className="space-y-1.5 text-xs text-[#8B8175]">
+              <p>
+                <strong className="text-[#44372D]">Payment:</strong>{' '}
+                {selectedOrder.paymentMethod.toUpperCase()} ({selectedOrder.paymentStatus})
+              </p>
+              {selectedOrder.shippingAddress?.city && (
+                <p>
+                  <strong className="text-[#44372D]">Ship To:</strong>{' '}
+                  {selectedOrder.shippingAddress.houseFlat}, {selectedOrder.shippingAddress.street},{' '}
+                  {selectedOrder.shippingAddress.city}, {selectedOrder.shippingAddress.state} –{' '}
+                  {selectedOrder.shippingAddress.pinCode}
+                </p>
+              )}
+            </div>
 
             <div className="border-t border-[#E6DED1] pt-4 space-y-2 text-sm">
               {selectedOrder.items?.map((item, idx) => (
