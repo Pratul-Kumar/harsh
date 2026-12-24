@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { checkoutSchema } from '@/lib/validations/schemas';
-import { SAMPLE_COUPONS, SAMPLE_PRODUCTS } from '@/data/products';
+import { SAMPLE_COUPONS } from '@/data/products';
 import { calculateShipping, generateOrderNumber } from '@/lib/utils/format';
-import { addDemoOrder, getDemoOrders } from '@/data/store';
+import { addDemoOrder, getDemoOrders, getDemoProducts } from '@/data/store';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import type { Order, OrderItem } from '@/types/ecommerce';
@@ -28,8 +28,7 @@ export async function GET() {
     return NextResponse.json({ orders: data ?? [] });
   }
 
-  // Demonstration fallback when Supabase is not configured
-  return NextResponse.json({ orders: getDemoOrders(), demoMode: true });
+  return NextResponse.json({ orders: getDemoOrders(), configured: false });
 }
 
 export async function POST(request: Request) {
@@ -52,12 +51,12 @@ export async function POST(request: Request) {
       );
     }
 
-    // Recompute prices server-side from authoritative catalogue
+    const catalogue = getDemoProducts();
     const orderItems: OrderItem[] = [];
     let subtotal = 0;
 
     for (const item of rawItems) {
-      const product = SAMPLE_PRODUCTS.find((p) => p.id === item.productId);
+      const product = catalogue.find((p) => p.id === item.productId);
       if (!product) {
         return NextResponse.json(
           { error: `Product not found: ${item.productId}` },
@@ -104,7 +103,6 @@ export async function POST(request: Request) {
 
     const totalAmount = Math.max(0, subtotal + shippingFee - discountAmount);
 
-    // Online payments (Razorpay / UPI) must never be marked paid here without signature verification
     if (parsed.data.paymentMethod !== 'cod') {
       return NextResponse.json(
         {
@@ -176,7 +174,24 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: orderErr.message }, { status: 500 });
       }
 
+      const { error: itemsErr } = await admin.from('order_items').insert(
+        orderItems.map((it) => ({
+          order_id: insertedOrder.id,
+          product_name: it.productName,
+          size: it.size,
+          color: it.color,
+          unit_price: it.unitPrice,
+          quantity: it.quantity,
+          image_url: it.imageUrl,
+        }))
+      );
+
+      if (itemsErr) {
+        return NextResponse.json({ error: itemsErr.message }, { status: 500 });
+      }
+
       order.id = insertedOrder.id;
+      order.userId = user?.id ?? null;
     } else {
       addDemoOrder(order);
     }

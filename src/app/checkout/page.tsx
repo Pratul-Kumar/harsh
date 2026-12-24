@@ -6,6 +6,7 @@ import { Check, Lock, AlertCircle, ShoppingBag } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
 import { formatINR } from '@/lib/utils/format';
 import { checkoutSchema } from '@/lib/validations/schemas';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 import type { Order, PaymentMethod } from '@/types/ecommerce';
 
 export default function CheckoutPage() {
@@ -98,6 +99,7 @@ export default function CheckoutPage() {
     return (
       <div className="min-h-[75vh] bg-[#F5F1E9] flex items-center justify-center px-4 py-16">
         <div className="bg-[#FFFFFF] border border-[#E6DED1] p-8 sm:p-12 max-w-xl w-full text-center space-y-6">
+          <BrandLogo variant="header" className="justify-center" />
           <div className="w-12 h-12 rounded-full bg-[#44372D] text-[#C3A36B] flex items-center justify-center mx-auto">
             <Check className="w-6 h-6" />
           </div>

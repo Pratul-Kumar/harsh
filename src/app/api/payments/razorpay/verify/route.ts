@@ -3,6 +3,7 @@ import {
   isRazorpayConfigured,
   verifyRazorpayPaymentSignature,
 } from '@/lib/payments/razorpay';
+import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { generateOrderNumber } from '@/lib/utils/format';
 
 export async function POST(request: Request) {
@@ -35,6 +36,25 @@ export async function POST(request: Request) {
         { error: 'Payment signature verification failed.' },
         { status: 400 }
       );
+    }
+
+    const admin = createAdminSupabaseClient();
+    if (admin) {
+      // Duplicate payment protection
+      const { data: existing } = await admin
+        .from('payments')
+        .select('id, order_id')
+        .eq('provider_payment_id', razorpay_payment_id)
+        .maybeSingle();
+
+      if (existing) {
+        return NextResponse.json({
+          verified: true,
+          duplicate: true,
+          razorpayOrderId: razorpay_order_id,
+          razorpayPaymentId: razorpay_payment_id,
+        });
+      }
     }
 
     return NextResponse.json({

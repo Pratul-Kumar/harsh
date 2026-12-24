@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 
@@ -10,26 +9,25 @@ const ALLOWED_TYPES = new Set([
   'image/webp',
   'image/avif',
 ]);
-const MAX_BYTES = 4 * 1024 * 1024; // 4 MB
+const MAX_BYTES = 4 * 1024 * 1024;
 const STORAGE_BUCKET = 'product-images';
 
-async function requireAdmin() {
+export async function POST(request: Request) {
   const supabase = await createServerSupabaseClient();
   const admin = createAdminSupabaseClient();
 
   if (!supabase || !admin) {
-    const cookieStore = await cookies();
-    if (cookieStore.get('lumisole_admin_demo')?.value === '1') {
-      return { ok: true as const, mode: 'demo' as const };
-    }
-    return { ok: false as const, status: 401, error: 'Admin authentication required.' };
+    return NextResponse.json(
+      { error: 'Supabase Storage is not configured on this server.' },
+      { status: 503 }
+    );
   }
 
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    return { ok: false as const, status: 401, error: 'Authentication required.' };
+    return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
 
   const { data: profile } = await admin
@@ -39,16 +37,10 @@ async function requireAdmin() {
     .single();
 
   if (profile?.role !== 'admin') {
-    return { ok: false as const, status: 403, error: 'Administrator privileges required.' };
-  }
-
-  return { ok: true as const, mode: 'supabase' as const, admin };
-}
-
-export async function POST(request: Request) {
-  const auth = await requireAdmin();
-  if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json(
+      { error: 'Administrator privileges required.' },
+      { status: 403 }
+    );
   }
 
   try {
@@ -77,39 +69,31 @@ export async function POST(request: Request) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    const ext = file.name.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'jpg';
+    const ext =
+      file.name.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'jpg';
     const filePath = `products/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
 
-    if (auth.mode === 'supabase') {
-      const { error: uploadError } = await auth.admin.storage
-        .from(STORAGE_BUCKET)
-        .upload(filePath, buffer, {
-          contentType: file.type,
-          upsert: false,
-        });
+    const { error: uploadError } = await admin.storage
+      .from(STORAGE_BUCKET)
+      .upload(filePath, buffer, {
+        contentType: file.type,
+        upsert: false,
+      });
 
-      if (uploadError) {
-        return NextResponse.json(
-          {
-            error: `Storage upload failed: ${uploadError.message}. Ensure the "${STORAGE_BUCKET}" public bucket exists in Supabase Storage.`,
-          },
-          { status: 500 }
-        );
-      }
-
-      const {
-        data: { publicUrl },
-      } = auth.admin.storage.from(STORAGE_BUCKET).getPublicUrl(filePath);
-
-      return NextResponse.json({ url: publicUrl, storage: 'supabase' }, { status: 201 });
+    if (uploadError) {
+      return NextResponse.json(
+        {
+          error: `Storage upload failed: ${uploadError.message}. Ensure the "${STORAGE_BUCKET}" public bucket exists in Supabase Storage.`,
+        },
+        { status: 500 }
+      );
     }
 
-    // Demo mode (read-only serverless filesystem safe): return validated Data URL
-    const dataUrl = `data:${file.type};base64,${buffer.toString('base64')}`;
-    return NextResponse.json(
-      { url: dataUrl, storage: 'demo', filename: file.name },
-      { status: 201 }
-    );
+    const {
+      data: { publicUrl },
+    } = admin.storage.from(STORAGE_BUCKET).getPublicUrl(filePath);
+
+    return NextResponse.json({ url: publicUrl, storage: 'supabase' }, { status: 201 });
   } catch {
     return NextResponse.json(
       { error: 'Unable to process image upload.' },

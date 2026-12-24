@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { AlertCircle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { loginSchema } from '@/lib/validations/schemas';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -79,18 +80,16 @@ export default function LoginPage() {
           className="w-full h-full object-cover"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#44372D]/50 via-transparent to-transparent" />
-        <div className="absolute bottom-12 left-12 right-12 text-[#F5F1E9]">
-          <p className="text-[11px] tracking-[0.28em] uppercase text-[#C3A36B] font-semibold">
-            LUMISOLE
-          </p>
-          <p className="font-serif text-3xl mt-1">Elegance in Every Step.</p>
+        <div className="absolute bottom-12 left-12 right-12 text-[#F5F1E9] space-y-3">
+          <BrandLogo variant="footer" showTagline />
         </div>
       </div>
 
       {/* Right: Minimal Login Form */}
       <div className="lg:col-span-6 flex items-center justify-center px-6 py-16 sm:px-12">
         <div className="w-full max-w-md space-y-8">
-          <div className="space-y-2">
+          <div className="space-y-3">
+            <BrandLogo variant="header" className="lg:hidden mb-2" />
             <h1 className="font-serif text-4xl sm:text-5xl text-[#44372D] tracking-tight">
               WELCOME BACK.
             </h1>

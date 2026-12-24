@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
 import type { CategorySlug, GenderSlug, Product } from '@/types/ecommerce';
@@ -33,6 +33,12 @@ export const ShopCatalogClient: React.FC<ShopCatalogClientProps> = ({
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('popularity');
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(12);
+
+  useEffect(() => {
+    const q = searchParams.get('q') ?? '';
+    setSearch(q);
+  }, [searchParams]);
 
   const allSizes = useMemo(() => {
     const s = new Set<string>();
@@ -345,10 +351,23 @@ export const ShopCatalogClient: React.FC<ShopCatalogClientProps> = ({
 
         {/* Grid */}
         {filtered.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-7 pb-14">
-            {filtered.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
+          <div className="pb-14 space-y-10">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-7">
+              {filtered.slice(0, visibleCount).map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+            {filtered.length > visibleCount && (
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((prev) => prev + 8)}
+                  className="px-8 py-3.5 border border-[#44372D] text-[#44372D] text-[11px] tracking-[0.2em] uppercase font-medium hover:bg-[#44372D] hover:text-[#F5F1E9] transition-colors"
+                >
+                  Load More Styles ({filtered.length - visibleCount} remaining)
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="bg-[#FFFFFF] border border-[#E6DED1] py-20 px-6 text-center max-w-md mx-auto my-8 space-y-4">

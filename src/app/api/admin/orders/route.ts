@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
-import { getDemoOrders, updateDemoOrderStatus } from '@/data/store';
 import type { OrderStatus } from '@/types/ecommerce';
 
 async function requireAdmin() {
@@ -10,11 +8,11 @@ async function requireAdmin() {
   const admin = createAdminSupabaseClient();
 
   if (!supabase || !admin) {
-    const cookieStore = await cookies();
-    if (cookieStore.get('lumisole_admin_demo')?.value === '1') {
-      return { ok: true as const, mode: 'demo' as const };
-    }
-    return { ok: false as const, status: 401, error: 'Admin authentication required.' };
+    return {
+      ok: false as const,
+      status: 503,
+      error: 'Supabase authentication is not configured on this server.',
+    };
   }
 
   const {
@@ -34,17 +32,13 @@ async function requireAdmin() {
     return { ok: false as const, status: 403, error: 'Administrator privileges required.' };
   }
 
-  return { ok: true as const, mode: 'supabase' as const, admin };
+  return { ok: true as const, admin };
 }
 
 export async function GET() {
   const auth = await requireAdmin();
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
-
-  if (auth.mode === 'demo') {
-    return NextResponse.json({ orders: getDemoOrders(), demoMode: true });
   }
 
   const { data, error } = await auth.admin
@@ -76,14 +70,6 @@ export async function PATCH(request: Request) {
   ];
   if (!orderId || !allowed.includes(orderStatus)) {
     return NextResponse.json({ error: 'Invalid orderId or status' }, { status: 400 });
-  }
-
-  if (auth.mode === 'demo') {
-    const updated = updateDemoOrderStatus(orderId, orderStatus);
-    if (!updated) {
-      return NextResponse.json({ error: 'Order not found' }, { status: 404 });
-    }
-    return NextResponse.json({ order: updated });
   }
 
   const { data, error } = await auth.admin

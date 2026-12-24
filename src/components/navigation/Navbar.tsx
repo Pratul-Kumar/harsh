@@ -11,15 +11,21 @@ import {
   ShoppingBag,
   Menu,
   X,
+  ChevronDown,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { useStore } from '@/context/StoreContext';
 
-const NAV_ITEMS = [
+const SHOP_DROPDOWN = [
+  { label: 'Shop All Footwear', href: '/shop', desc: 'Complete seasonal catalogue' },
+  { label: "Men's Collection", href: '/men', desc: 'Loafers, Oxfords, sneakers & slides' },
+  { label: "Women's Collection", href: '/women', desc: 'Slides, woven slippers & loafers' },
+  { label: 'Shoes', href: '/shoes', desc: 'Formal, casual & everyday shoes' },
+  { label: 'Slippers', href: '/slippers', desc: 'Everyday & comfort slippers' },
+];
+
+const CENTER_LINKS = [
   { label: 'HOME', href: '/' },
-  { label: 'SHOP', href: '/shop' },
-  { label: 'MEN', href: '/men' },
-  { label: 'WOMEN', href: '/women' },
   { label: 'SHOES', href: '/shoes' },
   { label: 'SLIPPERS', href: '/slippers' },
   { label: 'OUR STORY', href: '/about' },
@@ -32,6 +38,7 @@ export const Navbar: React.FC = () => {
   const { cartCount, wishlist, setCartDrawerOpen } = useStore();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -44,6 +51,7 @@ export const Navbar: React.FC = () => {
   useEffect(() => {
     setMobileOpen(false);
     setSearchOpen(false);
+    setShopOpen(false);
   }, [pathname]);
 
   const handleSearch = (e: React.FormEvent) => {
@@ -54,31 +62,40 @@ export const Navbar: React.FC = () => {
     setSearchQuery('');
   };
 
+  const isShopActive =
+    pathname.startsWith('/shop') ||
+    pathname.startsWith('/men') ||
+    pathname.startsWith('/women');
+
   return (
     <header className="sticky top-0 z-50 w-full">
-      {/* SECTION 01: Announcement Bar */}
-      <div className="bg-[#44372D] text-[#F5F1E9] text-[10px] sm:text-[11px] tracking-[0.22em] uppercase py-2.5 px-4 text-center font-medium">
+      {/* Announcement Bar */}
+      <div className="bg-[#44372D] text-[#F5F1E9] text-[10px] sm:text-[11px] tracking-[0.2em] uppercase py-2 px-4 text-center font-medium">
         Discover Everyday Elegance | Complimentary Shipping on Orders Above ₹999
       </div>
 
-      {/* SECTION 02: Sticky Navigation */}
+      {/* Main Navigation */}
       <div
         className={`transition-all duration-300 border-b ${
           scrolled
-            ? 'bg-[#F5F1E9]/95 backdrop-blur-md border-[#E6DED1] shadow-[0_6px_28px_rgba(68,55,45,0.06)]'
-            : 'bg-[#F5F1E9] border-[#E6DED1]/80'
+            ? 'bg-[#F5F1E9]/96 backdrop-blur-md border-[#E6DED1] shadow-[0_6px_28px_rgba(68,55,45,0.06)]'
+            : 'bg-[#F5F1E9]/90 backdrop-blur-xs border-[#E6DED1]/75'
         }`}
       >
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-20 flex items-center justify-between gap-4">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-[72px] flex items-center justify-between gap-4">
           {/* Mobile Menu Toggle */}
           <button
             type="button"
             onClick={() => setMobileOpen((p) => !p)}
-            className="lg:hidden p-2 -ml-2 text-[#44372D] hover:text-[#C3A36B] transition-colors"
-            aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+            className="lg:hidden p-2 -ml-2 text-[#44372D] hover:text-[#C3A36B] transition-colors min-w-[40px] min-h-[40px] flex items-center justify-center"
+            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileOpen}
           >
-            {mobileOpen ? <X className="w-5 h-5" strokeWidth={1.5} /> : <Menu className="w-5 h-5" strokeWidth={1.5} />}
+            {mobileOpen ? (
+              <X className="w-5 h-5" strokeWidth={1.5} />
+            ) : (
+              <Menu className="w-5 h-5" strokeWidth={1.5} />
+            )}
           </button>
 
           {/* Left: Official LUMISOLE Logo */}
@@ -86,18 +103,89 @@ export const Navbar: React.FC = () => {
             <BrandLogo variant="header" />
           </Link>
 
-          {/* Center: Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-8" aria-label="Main Navigation">
-            {NAV_ITEMS.map((item) => {
-              const active =
-                item.href === '/'
-                  ? pathname === '/'
-                  : pathname.startsWith(item.href);
+          {/* Center: Desktop Navigation with Hover Underline & Collections Dropdown */}
+          <nav className="hidden lg:flex items-center gap-7 xl:gap-9" aria-label="Main Navigation">
+            <Link
+              href="/"
+              className={`group relative py-1.5 text-[11px] tracking-[0.2em] uppercase transition-colors ${
+                pathname === '/'
+                  ? 'text-[#44372D] font-semibold'
+                  : 'text-[#8B8175] hover:text-[#44372D] font-medium'
+              }`}
+            >
+              HOME
+              <span
+                className={`absolute left-0 right-0 bottom-0 h-[1.5px] bg-[#C3A36B] transition-transform duration-300 origin-left ${
+                  pathname === '/' ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-100'
+                }`}
+              />
+            </Link>
+
+            {/* Shop Dropdown */}
+            <div
+              className="relative"
+              onMouseEnter={() => setShopOpen(true)}
+              onMouseLeave={() => setShopOpen(false)}
+            >
+              <Link
+                href="/shop"
+                className={`group relative inline-flex items-center gap-1 py-1.5 text-[11px] tracking-[0.2em] uppercase transition-colors ${
+                  isShopActive
+                    ? 'text-[#44372D] font-semibold'
+                    : 'text-[#8B8175] hover:text-[#44372D] font-medium'
+                }`}
+              >
+                SHOP
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                    shopOpen ? 'rotate-180' : ''
+                  }`}
+                  strokeWidth={1.6}
+                />
+                <span
+                  className={`absolute left-0 right-0 bottom-0 h-[1.5px] bg-[#C3A36B] transition-transform duration-300 origin-left ${
+                    isShopActive || shopOpen ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-100'
+                  }`}
+                />
+              </Link>
+
+              <AnimatePresence>
+                {shopOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 6 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    className="absolute top-full left-1/2 -translate-x-1/2 pt-3 w-72 z-50"
+                  >
+                    <div className="bg-[#FFFFFF] border border-[#E6DED1] shadow-[0_18px_40px_rgba(68,55,45,0.10)] py-2">
+                      {SHOP_DROPDOWN.map((item) => (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          className="block px-5 py-3 hover:bg-[#F5F1E9]/70 transition-colors"
+                        >
+                          <span className="block text-xs tracking-[0.14em] uppercase font-medium text-[#44372D]">
+                            {item.label}
+                          </span>
+                          <span className="block text-[11px] text-[#8B8175] mt-0.5">
+                            {item.desc}
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {CENTER_LINKS.slice(1).map((item) => {
+              const active = pathname.startsWith(item.href);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`relative py-1.5 text-[11px] tracking-[0.2em] uppercase transition-colors duration-200 ${
+                  className={`group relative py-1.5 text-[11px] tracking-[0.2em] uppercase transition-colors ${
                     active
                       ? 'text-[#44372D] font-semibold'
                       : 'text-[#8B8175] hover:text-[#44372D] font-medium'
@@ -115,11 +203,11 @@ export const Navbar: React.FC = () => {
           </nav>
 
           {/* Right: Search, Account, Wishlist, Shopping Bag */}
-          <div className="flex items-center gap-1 sm:gap-2.5">
+          <div className="flex items-center gap-0.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setSearchOpen((p) => !p)}
-              className="p-2 text-[#44372D] hover:text-[#C3A36B] transition-colors"
+              className="p-2.5 text-[#44372D] hover:text-[#C3A36B] transition-colors"
               aria-label="Search collection"
             >
               <Search className="w-[18px] h-[18px]" strokeWidth={1.5} />
@@ -127,7 +215,7 @@ export const Navbar: React.FC = () => {
 
             <Link
               href="/account"
-              className="p-2 text-[#44372D] hover:text-[#C3A36B] transition-colors"
+              className="p-2.5 text-[#44372D] hover:text-[#C3A36B] transition-colors"
               aria-label="Customer Account"
             >
               <User className="w-[18px] h-[18px]" strokeWidth={1.5} />
@@ -135,12 +223,12 @@ export const Navbar: React.FC = () => {
 
             <Link
               href="/account#wishlist"
-              className="relative p-2 text-[#44372D] hover:text-[#C3A36B] transition-colors hidden sm:inline-flex"
+              className="relative p-2.5 text-[#44372D] hover:text-[#C3A36B] transition-colors hidden sm:inline-flex"
               aria-label="Wishlist"
             >
               <Heart className="w-[18px] h-[18px]" strokeWidth={1.5} />
               {wishlist.length > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#C3A36B]" />
+                <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#C3A36B]" />
               )}
             </Link>
 
@@ -158,7 +246,7 @@ export const Navbar: React.FC = () => {
           </div>
         </div>
 
-        {/* Expandable Search Bar */}
+        {/* Search Overlay */}
         <AnimatePresence>
           {searchOpen && (
             <motion.div
@@ -177,15 +265,23 @@ export const Navbar: React.FC = () => {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search loafers, sneakers, slides, or colours..."
+                  placeholder="Search loafers, sneakers, slides, men, women, or colours..."
                   autoFocus
-                  className="w-full bg-transparent text-sm text-[#44372D] placeholder:text-[#8B8175] focus:outline-none py-1"
+                  className="w-full bg-transparent text-sm text-[#44372D] placeholder:text-[#8B8175] focus:outline-none py-1.5"
                 />
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-[#44372D] text-[#F5F1E9] text-[11px] tracking-[0.16em] uppercase hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors shrink-0"
+                  className="px-5 py-2.5 bg-[#44372D] text-[#F5F1E9] text-[11px] tracking-[0.16em] uppercase hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors shrink-0"
                 >
                   Search
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen(false)}
+                  className="p-2 text-[#8B8175] hover:text-[#44372D]"
+                  aria-label="Close search"
+                >
+                  <X className="w-4 h-4" />
                 </button>
               </form>
             </motion.div>
@@ -199,21 +295,31 @@ export const Navbar: React.FC = () => {
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.3 }}
+              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
               className="lg:hidden overflow-hidden border-t border-[#E6DED1] bg-[#F5F1E9]"
               aria-label="Mobile Navigation"
             >
-              <div className="px-6 py-5 space-y-1">
-                {NAV_ITEMS.map((item) => {
+              <div className="px-6 py-5 space-y-1 max-h-[80vh] overflow-y-auto">
+                {[
+                  { label: 'Home', href: '/' },
+                  { label: 'Shop All', href: '/shop' },
+                  { label: "Men's Collection", href: '/men' },
+                  { label: "Women's Collection", href: '/women' },
+                  { label: 'Shoes', href: '/shoes' },
+                  { label: 'Slippers', href: '/slippers' },
+                  { label: 'Our Story', href: '/about' },
+                  { label: 'Contact', href: '/contact' },
+                  { label: 'Wishlist', href: '/account#wishlist' },
+                ].map((item) => {
                   const active =
                     item.href === '/'
                       ? pathname === '/'
-                      : pathname.startsWith(item.href);
+                      : pathname === item.href.split('#')[0];
                   return (
                     <Link
                       key={item.href}
                       href={item.href}
-                      className={`block py-3 text-xs tracking-[0.2em] uppercase border-b border-[#E6DED1]/60 ${
+                      className={`block py-3.5 text-xs tracking-[0.2em] uppercase border-b border-[#E6DED1]/60 ${
                         active ? 'text-[#44372D] font-semibold' : 'text-[#8B8175]'
                       }`}
                     >
@@ -221,16 +327,16 @@ export const Navbar: React.FC = () => {
                     </Link>
                   );
                 })}
-                <div className="pt-4 flex gap-3">
+                <div className="pt-4 grid grid-cols-2 gap-3">
                   <Link
                     href="/login"
-                    className="flex-1 py-3 border border-[#44372D] text-center text-[11px] tracking-[0.16em] uppercase text-[#44372D]"
+                    className="py-3.5 border border-[#44372D] text-center text-[11px] tracking-[0.16em] uppercase text-[#44372D]"
                   >
                     Sign In
                   </Link>
                   <Link
                     href="/cart"
-                    className="flex-1 py-3 bg-[#44372D] text-[#F5F1E9] text-center text-[11px] tracking-[0.16em] uppercase"
+                    className="py-3.5 bg-[#44372D] text-[#F5F1E9] text-center text-[11px] tracking-[0.16em] uppercase"
                   >
                     Bag ({cartCount})
                   </Link>

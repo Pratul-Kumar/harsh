@@ -1,12 +1,11 @@
 import React from 'react';
 import Link from 'next/link';
-import { cookies } from 'next/headers';
 import { ShieldAlert } from 'lucide-react';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
-import { getDemoOrders, getDemoProducts } from '@/data/store';
+import { getDemoProducts } from '@/data/store';
 import { AdminDashboardClient } from '@/components/admin/AdminDashboardClient';
-import { AdminLoginForm } from '@/components/admin/AdminLoginForm';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,20 +14,42 @@ export default async function AdminPage() {
   const admin = createAdminSupabaseClient();
 
   if (!supabase || !admin) {
-    const cookieStore = await cookies();
-    const isDemoAdmin = cookieStore.get('lumisole_admin_demo')?.value === '1';
-
-    if (!isDemoAdmin) {
-      return <AdminLoginForm />;
-    }
-
     return (
-      <AdminDashboardClient
-        initialProducts={getDemoProducts()}
-        initialOrders={getDemoOrders()}
-        adminEmail="test@12"
-        demoMode
-      />
+      <div className="min-h-[75vh] bg-[#F5F1E9] flex items-center justify-center px-4 py-16">
+        <div className="max-w-lg w-full bg-[#FFFFFF] border border-[#E6DED1] p-10 text-center space-y-5">
+          <BrandLogo variant="emblem" className="mx-auto" />
+          <ShieldAlert className="w-8 h-8 text-[#C3A36B] mx-auto" strokeWidth={1.4} />
+          <p className="text-[11px] tracking-[0.22em] uppercase text-[#C3A36B] font-semibold">
+            Protected Administration
+          </p>
+          <h1 className="font-serif text-3xl text-[#44372D]">
+            Supabase Configuration Required
+          </h1>
+          <p className="text-sm text-[#8B8175] leading-relaxed">
+            For production security, demo credentials have been removed. Configure{' '}
+            <code className="text-[#44372D]">NEXT_PUBLIC_SUPABASE_URL</code>,{' '}
+            <code className="text-[#44372D]">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>, and{' '}
+            <code className="text-[#44372D]">SUPABASE_SERVICE_ROLE_KEY</code> in Vercel
+            Environment Variables, run the migrations in{' '}
+            <code className="text-[#44372D]">supabase/migrations/</code>, and sign in with
+            a verified administrator account (<code className="text-[#44372D]">profiles.role = &apos;admin&apos;</code>).
+          </p>
+          <div className="pt-2 flex flex-wrap justify-center gap-3">
+            <Link
+              href="/login"
+              className="px-7 py-3.5 bg-[#44372D] text-[#F5F1E9] text-xs tracking-[0.18em] uppercase"
+            >
+              Sign In
+            </Link>
+            <Link
+              href="/"
+              className="px-7 py-3.5 border border-[#44372D] text-[#44372D] text-xs tracking-[0.18em] uppercase"
+            >
+              Storefront
+            </Link>
+          </div>
+        </div>
+      </div>
     );
   }
 
@@ -39,11 +60,11 @@ export default async function AdminPage() {
   if (!user) {
     return (
       <div className="min-h-[75vh] bg-[#F5F1E9] flex items-center justify-center px-4 py-16">
-        <div className="max-w-md bg-[#FFFFFF] border border-[#E6DED1] p-10 text-center space-y-5">
-          <ShieldAlert className="w-10 h-10 text-[#C3A36B] mx-auto" strokeWidth={1.4} />
-          <h1 className="font-serif text-3xl text-[#44372D]">Sign In Required</h1>
+        <div className="max-w-md w-full bg-[#FFFFFF] border border-[#E6DED1] p-10 text-center space-y-5">
+          <BrandLogo variant="emblem" className="mx-auto" />
+          <h1 className="font-serif text-3xl text-[#44372D]">Administrator Sign In</h1>
           <p className="text-sm text-[#8B8175]">
-            Only authenticated administrators can access the LUMISOLE Admin Dashboard.
+            Only authenticated administrators can access the LUMISOLE Admin Console.
           </p>
           <Link
             href="/login"
@@ -65,7 +86,7 @@ export default async function AdminPage() {
   if (profile?.role !== 'admin') {
     return (
       <div className="min-h-[75vh] bg-[#F5F1E9] flex items-center justify-center px-4 py-16">
-        <div className="max-w-md bg-[#FFFFFF] border border-[#E6DED1] p-10 text-center space-y-4">
+        <div className="max-w-md w-full bg-[#FFFFFF] border border-[#E6DED1] p-10 text-center space-y-4">
           <ShieldAlert className="w-10 h-10 text-[#9E3B33] mx-auto" strokeWidth={1.4} />
           <h1 className="font-serif text-3xl text-[#44372D]">Access Restricted</h1>
           <p className="text-sm text-[#8B8175]">

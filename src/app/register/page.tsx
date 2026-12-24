@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { AlertCircle, Check } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { registerSchema } from '@/lib/validations/schemas';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 
 export default function RegisterPage() {
   const [form, setForm] = useState({
@@ -65,11 +66,12 @@ export default function RegisterPage() {
   return (
     <div className="min-h-[85vh] bg-[#F5F1E9] flex items-center justify-center px-4 py-16">
       <div className="w-full max-w-lg bg-[#FFFFFF] border border-[#E6DED1] p-8 sm:p-12 space-y-7">
-        <div>
-          <p className="text-[11px] tracking-[0.24em] uppercase text-[#C3A36B] font-semibold">
+        <div className="space-y-3">
+          <BrandLogo variant="header" />
+          <p className="text-[11px] tracking-[0.24em] uppercase text-[#C3A36B] font-semibold pt-1">
             LUMISOLE Membership
           </p>
-          <h1 className="font-serif text-4xl text-[#44372D] mt-1">Create an Account</h1>
+          <h1 className="font-serif text-4xl text-[#44372D]">Create an Account</h1>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">

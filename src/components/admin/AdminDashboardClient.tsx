@@ -4,6 +4,7 @@ import React, { useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { LogOut, Plus, Trash2, Upload, Image as ImageIcon, X, Star } from 'lucide-react';
 import { formatINR } from '@/lib/utils/format';
+import { createClient } from '@/lib/supabase/client';
 import type { Order, OrderStatus, Product } from '@/types/ecommerce';
 
 interface AdminDashboardClientProps {
@@ -196,8 +197,12 @@ export const AdminDashboardClient: React.FC<AdminDashboardClientProps> = ({
     }
   };
 
-  const handleDemoLogout = async () => {
-    await fetch('/api/admin/demo-login', { method: 'DELETE' });
+  const handleSignOut = async () => {
+    const supabase = createClient();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    router.push('/login');
     router.refresh();
   };
 
@@ -249,16 +254,14 @@ export const AdminDashboardClient: React.FC<AdminDashboardClientProps> = ({
                 {t}
               </button>
             ))}
-            {demoMode && (
-              <button
-                type="button"
-                onClick={handleDemoLogout}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-[#E6DED1] bg-[#FFFFFF] text-xs tracking-[0.14em] uppercase text-[#44372D] hover:border-[#44372D]"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                Sign Out
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-[#E6DED1] bg-[#FFFFFF] text-xs tracking-[0.14em] uppercase text-[#44372D] hover:border-[#44372D]"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Sign Out
+            </button>
           </div>
         </div>
 
