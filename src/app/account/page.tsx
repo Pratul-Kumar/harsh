@@ -125,18 +125,26 @@ export default function AccountPage() {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-2 px-5 py-3 border border-[#44372D] text-xs tracking-[0.16em] uppercase text-[#44372D] hover:bg-[#44372D] hover:text-[#F5F1E9] transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-[var(--radius-button)] border border-[#44372D] text-xs tracking-[0.16em] uppercase text-[#44372D] hover:bg-[#44372D] hover:text-[#F5F1E9] transition-colors"
               >
                 <LogOut className="w-4 h-4" />
                 Sign Out
               </button>
             ) : (
-              <Link
-                href="/login"
-                className="px-6 py-3 bg-[#44372D] text-[#F5F1E9] text-xs tracking-[0.16em] uppercase hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors"
-              >
-                Sign In
-              </Link>
+              <>
+                <Link
+                  href="/register"
+                  className="px-5 py-3 rounded-[var(--radius-button)] border border-[#44372D] text-[#44372D] text-xs tracking-[0.16em] uppercase hover:bg-[#EAE3D8] transition-colors"
+                >
+                  Create Account
+                </Link>
+                <Link
+                  href="/login"
+                  className="px-6 py-3 rounded-[var(--radius-button)] bg-[#44372D] text-[#F5F1E9] text-xs tracking-[0.16em] uppercase hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors"
+                >
+                  Sign In
+                </Link>
+              </>
             )}
           </div>
         </div>

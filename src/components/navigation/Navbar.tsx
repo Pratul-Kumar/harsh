@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { useStore } from '@/context/StoreContext';
+import { createClient } from '@/lib/supabase/client';
 
 const MARQUEE_TEXT =
   'DISCOVER EVERYDAY ELEGANCE  ✦  COMPLIMENTARY SHIPPING ON ORDERS ABOVE ₹999';
@@ -44,6 +45,38 @@ export const Navbar: React.FC = () => {
   const [shopOpen, setShopOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [signedInName, setSignedInName] = useState<string | null>(null);
+
+  useEffect(() => {
+    const supabase = createClient();
+    if (!supabase) return;
+
+    supabase.auth.getUser().then(({ data }) => {
+      if (data.user) {
+        setSignedInName(
+          (data.user.user_metadata?.full_name as string)?.split(' ')[0] ||
+            data.user.email?.split('@')[0] ||
+            'Account'
+        );
+      } else {
+        setSignedInName(null);
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        setSignedInName(
+          (session.user.user_metadata?.full_name as string)?.split(' ')[0] ||
+            session.user.email?.split('@')[0] ||
+            'Account'
+        );
+      } else {
+        setSignedInName(null);
+      }
+    });
+
+    return () => listener.subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 18);
@@ -223,11 +256,20 @@ export const Navbar: React.FC = () => {
             </button>
 
             <Link
-              href="/account"
-              className="p-2.5 rounded-[var(--radius-button)] text-[#44372D] hover:text-[#C3A36B] transition-colors active:scale-95"
-              aria-label="Customer Account"
+              href={signedInName ? '/account' : '/login'}
+              className="relative inline-flex items-center gap-1.5 p-2.5 rounded-[var(--radius-button)] text-[#44372D] hover:text-[#C3A36B] transition-colors active:scale-95"
+              aria-label={signedInName ? `Account: ${signedInName}` : 'Sign in'}
+              title={signedInName ? `Signed in as ${signedInName}` : 'Sign in'}
             >
               <User className="w-[18px] h-[18px]" strokeWidth={1.5} />
+              {signedInName && (
+                <>
+                  <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#C3A36B]" />
+                  <span className="hidden xl:inline text-[11px] tracking-[0.12em] uppercase font-medium">
+                    {signedInName}
+                  </span>
+                </>
+              )}
             </Link>
 
             <Link
