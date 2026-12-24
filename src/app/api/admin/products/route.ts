@@ -38,6 +38,16 @@ async function requireAdmin() {
   return { ok: true as const, mode: 'supabase' as const, admin };
 }
 
+function isValidImageUrl(val: string): boolean {
+  const trimmed = val.trim();
+  return (
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('data:image/')
+  );
+}
+
 export async function POST(request: Request) {
   const auth = await requireAdmin();
   if (!auth.ok) {
@@ -64,21 +74,26 @@ export async function POST(request: Request) {
       ? Math.round(((original - parsed.data.price) / original) * 100)
       : 0;
 
+  const fallbackImage =
+    parsed.data.category === 'shoes'
+      ? '/images/products/shoe-loafer-espresso.jpg'
+      : '/images/products/slipper-slide-gold.jpg';
+  const images =
+    parsed.data.images && parsed.data.images.length > 0
+      ? parsed.data.images
+      : [fallbackImage];
+
   if (auth.mode === 'demo') {
     const newProduct: Product = {
       id: `lum-demo-${Date.now().toString(36)}`,
       slug,
       name: parsed.data.name,
       category: parsed.data.category,
-      gender: 'unisex',
+      gender: parsed.data.gender,
       subcategory: parsed.data.subcategory,
       description: parsed.data.description,
       details: ['Created in Admin Console (Demo)'],
-      images: [
-        parsed.data.category === 'shoes'
-          ? '/images/products/shoe-loafer-espresso.jpg'
-          : '/images/products/slipper-slide-gold.jpg',
-      ],
+      images,
       price: parsed.data.price,
       originalPrice: original,
       discountPercent: discount,
@@ -124,7 +139,75 @@ export async function POST(request: Request) {
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
-  return NextResponse.json({ product: data }, { status: 201 });
+
+  if (images.length > 0) {
+    await auth.admin.from('product_images').insert(
+      images.map((url, idx) => ({
+        product_id: data.id,
+        url,
+        alt_text: parsed.data.name,
+        sort_order: idx,
+      }))
+    );
+  }
+
+  return NextResponse.json({ product: { ...data, images } }, { status: 201 });
+}
+
+export async function PATCH(request: Request) {
+  const auth = await requireAdmin();
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
+  try {
+    const body = await request.json();
+    const { id, images } = body;
+
+    if (!id || !Array.isArray(images) || images.length === 0) {
+      return NextResponse.json(
+        { error: 'Product ID and at least one image are required.' },
+        { status: 400 }
+      );
+    }
+
+    const sanitized = images
+      .filter((u): u is string => typeof u === 'string' && isValidImageUrl(u))
+      .map((u) => u.trim());
+
+    if (sanitized.length === 0) {
+      return NextResponse.json(
+        { error: 'No valid image URLs provided.' },
+        { status: 400 }
+      );
+    }
+
+    if (auth.mode === 'demo') {
+      const target = getDemoProducts().find((p) => p.id === id);
+      if (!target) {
+        return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+      }
+      target.images = sanitized;
+      return NextResponse.json({ product: target });
+    }
+
+    await auth.admin.from('product_images').delete().eq('product_id', id);
+    const { error } = await auth.admin.from('product_images').insert(
+      sanitized.map((url, idx) => ({
+        product_id: id,
+        url,
+        sort_order: idx,
+      }))
+    );
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ id, images: sanitized });
+  } catch {
+    return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
+  }
 }
 
 export async function DELETE(request: Request) {

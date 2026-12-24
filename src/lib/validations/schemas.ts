@@ -49,12 +49,28 @@ export const newsletterSchema = z.object({
 export const productAdminSchema = z.object({
   name: z.string().trim().min(2, 'Product name is required'),
   category: z.enum(['shoes', 'slippers']),
+  gender: z.enum(['men', 'women', 'unisex']).default('unisex'),
   subcategory: z.string().trim().min(2, 'Subcategory is required'),
   description: z.string().trim().min(10, 'Description is required'),
   price: z.coerce.number().int().min(100, 'Price must be at least ₹100'),
   originalPrice: z.coerce.number().int().optional(),
   color: z.string().trim().min(2, 'Colour name is required'),
   colorHex: z.string().trim().regex(/^#[0-9A-Fa-f]{6}$/, 'Valid hex colour required'),
+  images: z
+    .array(
+      z
+        .string()
+        .trim()
+        .refine(
+          (val) =>
+            val.startsWith('https://') ||
+            val.startsWith('http://') ||
+            val.startsWith('/') ||
+            val.startsWith('data:image/'),
+          'Invalid image URL'
+        )
+    )
+    .optional(),
   status: z.enum(['active', 'draft', 'archived']).default('active'),
   isNewArrival: z.boolean().default(false),
   isBestseller: z.boolean().default(false),
