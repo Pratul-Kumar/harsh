@@ -30,10 +30,10 @@ export const metadata: Metadata = {
       'Discover timeless shoes and slippers crafted for comfort, confidence, and quiet luxury.',
     images: [
       {
-        url: '/images/campaigns/hero-footwear.jpg',
+        url: '/brand/og-share-v2.png',
         width: 1200,
         height: 630,
-        alt: 'LUMISOLE — Indian Premium Footwear House',
+        alt: 'LUMISOLE — Elegance in Every Step.',
       },
     ],
   },
@@ -41,11 +41,11 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'LUMISOLE — Elegance in Every Step',
     description: 'Indian premium footwear house — shoes & slippers.',
-    images: ['/images/campaigns/hero-footwear.jpg'],
+    images: ['/brand/og-share-v2.png'],
   },
   icons: {
-    icon: '/brand/lumisole-logo.png',
-    apple: '/brand/lumisole-logo.png',
+    icon: '/brand/lumisole-logo.png?v=2',
+    apple: '/brand/lumisole-logo.png?v=2',
   },
 };
 
