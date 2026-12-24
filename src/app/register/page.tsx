@@ -1,11 +1,24 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { AlertCircle, Check } from 'lucide-react';
+import { AlertCircle, Check, Eye, EyeOff } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { registerSchema } from '@/lib/validations/schemas';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+
+function getPasswordStrength(pw: string): { score: number; label: string; color: string } {
+  if (!pw) return { score: 0, label: '', color: 'bg-[#E6DED1]' };
+  let score = 0;
+  if (pw.length >= 8) score++;
+  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score++;
+  if (/\d/.test(pw)) score++;
+  if (/[^A-Za-z0-9]/.test(pw)) score++;
+
+  if (score <= 1) return { score: 1, label: 'Weak', color: 'bg-[#9E3B33]' };
+  if (score === 2 || score === 3) return { score: 2, label: 'Fair', color: 'bg-[#C3A36B]' };
+  return { score: 3, label: 'Strong', color: 'bg-[#44372D]' };
+}
 
 export default function RegisterPage() {
   const [form, setForm] = useState({
@@ -16,9 +29,14 @@ export default function RegisterPage() {
     confirmPassword: '',
     acceptTerms: false,
   });
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+
+  const strength = useMemo(() => getPasswordStrength(form.password), [form.password]);
+  const passwordsMismatch =
+    form.confirmPassword.length > 0 && form.password !== form.confirmPassword;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,7 +59,7 @@ export default function RegisterPage() {
 
     setLoading(true);
     const { error: signUpError } = await supabase.auth.signUp({
-      email: parsed.data.email,
+      email: parsed.data.email.trim().toLowerCase(),
       password: parsed.data.password,
       options: {
         emailRedirectTo: `${window.location.origin}/account`,
@@ -59,7 +77,7 @@ export default function RegisterPage() {
     }
 
     setSuccess(
-      'Account created. Please check your email inbox to verify your LUMISOLE account.'
+      'Account created! Please check your email inbox (and spam folder) to verify your LUMISOLE account before signing in.'
     );
   };
 
@@ -76,11 +94,16 @@ export default function RegisterPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-[11px] uppercase tracking-[0.14em] text-[#8B8175] mb-1.5">
+            <label
+              htmlFor="reg-name"
+              className="block text-[11px] uppercase tracking-[0.14em] text-[#8B8175] mb-1.5"
+            >
               Full Name
             </label>
             <input
+              id="reg-name"
               type="text"
+              autoComplete="name"
               required
               value={form.fullName}
               onChange={(e) => setForm({ ...form, fullName: e.target.value })}
@@ -90,11 +113,16 @@ export default function RegisterPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-[11px] uppercase tracking-[0.14em] text-[#8B8175] mb-1.5">
+              <label
+                htmlFor="reg-email"
+                className="block text-[11px] uppercase tracking-[0.14em] text-[#8B8175] mb-1.5"
+              >
                 Email
               </label>
               <input
+                id="reg-email"
                 type="email"
+                autoComplete="email"
                 required
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -102,15 +130,21 @@ export default function RegisterPage() {
               />
             </div>
             <div>
-              <label className="block text-[11px] uppercase tracking-[0.14em] text-[#8B8175] mb-1.5">
+              <label
+                htmlFor="reg-mobile"
+                className="block text-[11px] uppercase tracking-[0.14em] text-[#8B8175] mb-1.5"
+              >
                 Mobile Number
               </label>
               <input
+                id="reg-mobile"
                 type="tel"
+                autoComplete="tel"
                 required
                 maxLength={10}
+                placeholder="10-digit mobile"
                 value={form.mobile}
-                onChange={(e) => setForm({ ...form, mobile: e.target.value })}
+                onChange={(e) => setForm({ ...form, mobile: e.target.value.replace(/\D/g, '') })}
                 className="w-full px-4 py-3 rounded-[var(--radius-input)] bg-[#F5F1E9]/45 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
               />
             </div>
@@ -118,28 +152,72 @@ export default function RegisterPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-[11px] uppercase tracking-[0.14em] text-[#8B8175] mb-1.5">
+              <label
+                htmlFor="reg-password"
+                className="block text-[11px] uppercase tracking-[0.14em] text-[#8B8175] mb-1.5"
+              >
                 Password
               </label>
-              <input
-                type="password"
-                required
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                className="w-full px-4 py-3 rounded-[var(--radius-input)] bg-[#F5F1E9]/45 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
-              />
+              <div className="relative">
+                <input
+                  id="reg-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  required
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  className="w-full px-4 py-3 pr-10 rounded-[var(--radius-input)] bg-[#F5F1E9]/45 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#8B8175] hover:text-[#44372D]"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              {form.password.length > 0 && (
+                <div className="mt-2 space-y-1">
+                  <div className="flex gap-1 h-1">
+                    {[1, 2, 3].map((step) => (
+                      <span
+                        key={step}
+                        className={`flex-1 rounded-full transition-colors ${
+                          strength.score >= step ? strength.color : 'bg-[#E6DED1]'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <p className="text-[10px] uppercase tracking-wider text-[#8B8175]">
+                    Strength: <span className="text-[#44372D] font-medium">{strength.label}</span>
+                  </p>
+                </div>
+              )}
             </div>
             <div>
-              <label className="block text-[11px] uppercase tracking-[0.14em] text-[#8B8175] mb-1.5">
+              <label
+                htmlFor="reg-confirm"
+                className="block text-[11px] uppercase tracking-[0.14em] text-[#8B8175] mb-1.5"
+              >
                 Confirm Password
               </label>
               <input
-                type="password"
+                id="reg-confirm"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 required
                 value={form.confirmPassword}
                 onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
-                className="w-full px-4 py-3 rounded-[var(--radius-input)] bg-[#F5F1E9]/45 border border-[#E6DED1] text-sm focus:outline-none focus:border-[#C3A36B]"
+                className={`w-full px-4 py-3 rounded-[var(--radius-input)] bg-[#F5F1E9]/45 border text-sm focus:outline-none ${
+                  passwordsMismatch
+                    ? 'border-[#9E3B33]'
+                    : 'border-[#E6DED1] focus:border-[#C3A36B]'
+                }`}
               />
+              {passwordsMismatch && (
+                <p className="text-[10px] text-[#9E3B33] mt-1">Passwords do not match</p>
+              )}
             </div>
           </div>
 
@@ -164,14 +242,14 @@ export default function RegisterPage() {
           </label>
 
           {error && (
-            <div className="p-3 bg-[#9E3B33]/10 border border-[#9E3B33]/30 text-xs text-[#9E3B33] flex items-start gap-2">
+            <div className="p-3 rounded-[var(--radius-input)] bg-[#9E3B33]/10 border border-[#9E3B33]/30 text-xs text-[#9E3B33] flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
 
           {success && (
-            <div className="p-3 bg-[#C3A36B]/15 border border-[#C3A36B] text-xs text-[#44372D] flex items-start gap-2">
+            <div className="p-3 rounded-[var(--radius-input)] bg-[#C3A36B]/15 border border-[#C3A36B] text-xs text-[#44372D] flex items-start gap-2">
               <Check className="w-4 h-4 shrink-0 mt-0.5 text-[#C3A36B]" />
               <span>{success}</span>
             </div>

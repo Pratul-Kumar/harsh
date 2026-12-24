@@ -90,3 +90,31 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Warm Ivory / Beige Skeleton Shimmer */
+@keyframes lumisole-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    #EAE3D8 25%,
+    #F5F1E9 50%,
+    #EAE3D8 75%
+  );
+  background-size: 200% 100%;
+  animation: lumisole-shimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+    background: #EAE3D8;
+  }
+}

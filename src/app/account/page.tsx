@@ -222,8 +222,22 @@ export default function AccountPage() {
             </div>
 
             {loading ? (
-              <div className="bg-[#FFFFFF] border border-[#E6DED1] p-8 text-center text-sm text-[#8B8175]">
-                Loading your orders...
+              <div className="space-y-3" aria-busy="true" aria-label="Loading orders">
+                {[0, 1].map((i) => (
+                  <div
+                    key={i}
+                    className="bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-2">
+                      <div className="skeleton h-3 w-32 rounded-[4px]" />
+                      <div className="skeleton h-4 w-48 rounded-[4px]" />
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <div className="skeleton h-7 w-24 rounded-[5px]" />
+                      <div className="skeleton h-5 w-16 rounded-[4px]" />
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : ordersError ? (
               <div className="bg-[#FFFFFF] border border-[#9E3B33]/30 p-8 text-center space-y-4">
