@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, Star } from 'lucide-react';
-import { SAMPLE_PRODUCTS } from '@/data/products';
+import { getLiveProducts } from '@/lib/products/catalogue';
 import { ProductCard } from '@/components/products/ProductCard';
 import { FadeUp, StaggerGrid, StaggerItem } from '@/components/animations/MotionPrimitives';
 import { NewsletterForm } from '@/components/home/NewsletterForm';
@@ -56,9 +56,12 @@ const DEMO_EXPERIENCES = [
   },
 ];
 
-export default function HomePage() {
-  const signatureProducts = SAMPLE_PRODUCTS.filter((p) => p.isBestseller).slice(0, 8);
-  const newArrivals = SAMPLE_PRODUCTS.filter((p) => p.isNewArrival);
+export const dynamic = 'force-dynamic';
+
+export default async function HomePage() {
+  const allProducts = await getLiveProducts();
+  const signatureProducts = allProducts.filter((p) => p.isBestseller).slice(0, 8);
+  const newArrivals = allProducts.filter((p) => p.isNewArrival);
 
   return (
     <div>

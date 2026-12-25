@@ -145,10 +145,10 @@ export const AdminDashboardClient: React.FC<AdminDashboardClientProps> = ({
   }, []);
 
   useEffect(() => {
-    if (tab === 'inventory' && variants.length === 0) {
+    if (tab === 'inventory') {
       loadInventory();
     }
-  }, [tab, variants.length, loadInventory]);
+  }, [tab, loadInventory]);
 
   const executeStockAdjust = async (
     v: AdminVariantRow,

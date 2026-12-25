@@ -98,6 +98,36 @@ export async function POST(request: Request) {
       );
     }
 
+    const defaultSizes =
+      parsed.data.category === 'slippers'
+        ? ['UK 5', 'UK 6', 'UK 7', 'UK 8', 'UK 9']
+        : ['UK 6', 'UK 7', 'UK 8', 'UK 9', 'UK 10'];
+
+    const skuPrefix = slug.replace(/[^a-z0-9]/gi, '').slice(0, 6).toUpperCase();
+    const { data: insertedVariants } = await auth.admin
+      .from('product_variants')
+      .insert(
+        defaultSizes.map((sz) => ({
+          product_id: data.id,
+          size: sz,
+          colour: parsed.data.color,
+          sku: `LUM-${skuPrefix}-${sz.replace(/\s+/g, '')}`,
+          stock: 10,
+        }))
+      )
+      .select();
+
+    const mappedVariants = (insertedVariants ?? []).map((v) => ({
+      id: String(v.id),
+      size: String(v.size),
+      colour: v.colour ?? parsed.data.color,
+      sku: String(v.sku ?? ''),
+      stock: Number(v.stock ?? 10),
+      reservedQuantity: 0,
+      lowStockThreshold: 5,
+      isActive: true,
+    }));
+
     await recordAuditLog({
       admin: auth.admin,
       actorId: auth.user.id,
@@ -108,7 +138,34 @@ export async function POST(request: Request) {
       details: { name: parsed.data.name, price: parsed.data.price },
     });
 
-    return apiSuccess({ product: { ...data, images } }, 201);
+    return apiSuccess(
+      {
+        product: {
+          id: data.id,
+          slug: data.slug,
+          name: data.name,
+          category: parsed.data.category,
+          gender: parsed.data.gender,
+          subcategory: parsed.data.subcategory,
+          description: parsed.data.description,
+          details: [],
+          images: images.length > 0 ? images : ['/images/products/shoe-loafer-espresso.jpg'],
+          price: parsed.data.price,
+          originalPrice: original,
+          discountPercent: discount,
+          color: parsed.data.color,
+          colorHex: parsed.data.colorHex,
+          variants: mappedVariants,
+          status: parsed.data.status,
+          isNewArrival: parsed.data.isNewArrival,
+          isBestseller: parsed.data.isBestseller,
+          popularityScore: 0,
+          isSample: false,
+          createdAt: data.created_at,
+        },
+      },
+      201
+    );
   } catch (err) {
     logServerError('POST /api/admin/products', err);
     return apiError('Invalid request body.', 400);
