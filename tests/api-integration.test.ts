@@ -10,6 +10,18 @@ import {
   GET as adminGetInventory,
   POST as adminAdjustInventory,
 } from '../src/app/api/admin/inventory/route';
+import { GET as adminGetCategories } from '../src/app/api/admin/categories/route';
+import { GET as adminGetCustomers } from '../src/app/api/admin/customers/route';
+import { GET as adminGetCoupons } from '../src/app/api/admin/coupons/route';
+import { GET as adminGetReviews } from '../src/app/api/admin/reviews/route';
+import {
+  GET as adminGetSettings,
+  PUT as adminPutSettings,
+} from '../src/app/api/admin/settings/route';
+import {
+  GET as adminGetPermissions,
+  PATCH as adminPatchPermissions,
+} from '../src/app/api/admin/permissions/route';
 import { SAMPLE_PRODUCTS } from '../src/data/products';
 
 test('POST /api/orders rejects invalid checkout payload with 400 and rejects non-COD paymentMethod', async () => {
@@ -85,7 +97,9 @@ test('Admin endpoints fail closed (401/503) without authenticated admin session'
   );
   assert.ok(prodRes.status === 401 || prodRes.status === 503);
 
-  const ordersRes = await adminGetOrders();
+  const ordersRes = await adminGetOrders(
+    new Request('http://localhost/api/admin/orders')
+  );
   assert.ok(ordersRes.status === 401 || ordersRes.status === 503);
 
   const uploadRes = await adminUpload(
@@ -113,4 +127,38 @@ test('Admin endpoints fail closed (401/503) without authenticated admin session'
     })
   );
   assert.ok(invPostRes.status === 401 || invPostRes.status === 503);
+
+  const catRes = await adminGetCategories();
+  assert.ok(catRes.status === 401 || catRes.status === 503);
+
+  const custRes = await adminGetCustomers(new Request('http://localhost/api/admin/customers'));
+  assert.ok(custRes.status === 401 || custRes.status === 503);
+
+  const coupRes = await adminGetCoupons();
+  assert.ok(coupRes.status === 401 || coupRes.status === 503);
+
+  const revRes = await adminGetReviews();
+  assert.ok(revRes.status === 401 || revRes.status === 503);
+
+  const setGetRes = await adminGetSettings(new Request('http://localhost/api/admin/settings'));
+  assert.ok(setGetRes.status === 401 || setGetRes.status === 503);
+
+  const setPutRes = await adminPutSettings(
+    new Request('http://localhost/api/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ scope: 'store_public', settings: {} }),
+    })
+  );
+  assert.ok(setPutRes.status === 401 || setPutRes.status === 503);
+
+  const permGetRes = await adminGetPermissions();
+  assert.ok(permGetRes.status === 401 || permGetRes.status === 503);
+
+  const permPatchRes = await adminPatchPermissions(
+    new Request('http://localhost/api/admin/permissions', {
+      method: 'PATCH',
+      body: JSON.stringify({ userId: 'u1', role: 'admin' }),
+    })
+  );
+  assert.ok(permPatchRes.status === 401 || permPatchRes.status === 503);
 });

@@ -1,12 +1,15 @@
 import { test, expect } from '@playwright/test';
 
 const VIEWPORTS = [
+  { name: 'mobile-320', width: 320, height: 640 },
   { name: 'mobile-375', width: 375, height: 812 },
   { name: 'mobile-390', width: 390, height: 844 },
   { name: 'mobile-430', width: 430, height: 932 },
   { name: 'tablet-768', width: 768, height: 1024 },
   { name: 'laptop-1024', width: 1024, height: 768 },
+  { name: 'desktop-1280', width: 1280, height: 800 },
   { name: 'desktop-1440', width: 1440, height: 900 },
+  { name: 'desktop-1920', width: 1920, height: 1080 },
 ];
 
 const PAGES_TO_CHECK = [
@@ -179,16 +182,34 @@ test.describe('LUMISOLE Core E-Commerce & Auth Flows', () => {
     await expect(page.getByText('LUM-E2E-0001').first()).toBeVisible();
   });
 
-  test('login, registration, account redirect, unauthorized admin block, and mobile menu', async ({
+  test('all 12 admin routes fail closed when unauthenticated', async ({ page }) => {
+    test.setTimeout(60000);
+    for (const adminRoute of [
+      '/admin',
+      '/admin/products',
+      '/admin/categories',
+      '/admin/inventory',
+      '/admin/orders',
+      '/admin/customers',
+      '/admin/coupons',
+      '/admin/reviews',
+      '/admin/homepage',
+      '/admin/analytics',
+      '/admin/settings',
+      '/admin/permissions',
+    ]) {
+      await page.goto(adminRoute);
+      await expect(
+        page.getByRole('heading', {
+          name: /Administrator Sign In|Supabase Configuration Required/i,
+        })
+      ).toBeVisible();
+    }
+  });
+
+  test('login, registration, account redirect, debounced search, and mobile menu', async ({
     page,
   }) => {
-    // Unauthorized admin access must not expose dashboard
-    await page.goto('/admin');
-    await expect(
-      page.getByRole('heading', {
-        name: /Administrator Sign In|Supabase Configuration Required/i,
-      })
-    ).toBeVisible();
 
     // Account page unauthenticated state
     await page.goto('/account');
@@ -198,11 +219,18 @@ test.describe('LUMISOLE Core E-Commerce & Auth Flows', () => {
     await page.goto('/register');
     await expect(page.getByRole('heading', { name: /Create an Account/i })).toBeVisible();
 
-    // Mobile navigation drawer at 375px
-    await page.setViewportSize({ width: 375, height: 812 });
+    // Mobile navigation drawer at 320px
+    await page.setViewportSize({ width: 320, height: 640 });
     await page.goto('/');
     const menuBtn = page.getByRole('button', { name: /menu|open navigation/i }).first();
     await menuBtn.click();
     await expect(page.getByRole('link', { name: /Shop/i }).first()).toBeVisible();
+
+    // Debounced live search overlay
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole('button', { name: /Search collection/i }).click();
+    const searchInput = page.getByLabel('Search footwear');
+    await searchInput.fill('Aurelia');
+    await expect(page.getByText('Aurelia Penny Loafer').first()).toBeVisible({ timeout: 5000 });
   });
 });

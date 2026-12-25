@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Heart, ShoppingBag, X } from 'lucide-react';
 import type { Product } from '@/types/ecommerce';
@@ -29,20 +30,24 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
       {/* Image Container — Soft 8px radius */}
       <div className="relative aspect-[4/5] rounded-[var(--radius-image)] overflow-hidden bg-[#EAE3D8]/40">
         <Link href={`/product/${product.slug}`} className="block w-full h-full relative">
-          <img
+          <Image
             src={primaryImage}
             alt={product.name}
+            fill
             loading="lazy"
-            className={`w-full h-full object-cover transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.045] ${
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+            className={`object-cover transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.045] ${
               secondaryImage ? 'group-hover:opacity-0' : ''
             }`}
           />
           {secondaryImage && (
-            <img
+            <Image
               src={secondaryImage}
               alt={`${product.name} alternate view`}
+              fill
               loading="lazy"
-              className="absolute inset-0 w-full h-full object-cover opacity-0 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:opacity-100 group-hover:scale-[1.045]"
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              className="object-cover opacity-0 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:opacity-100 group-hover:scale-[1.045]"
             />
           )}
         </Link>

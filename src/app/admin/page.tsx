@@ -1,119 +1,58 @@
 import React from 'react';
-import Link from 'next/link';
-import { ShieldAlert } from 'lucide-react';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { getLiveProducts } from '@/lib/products/catalogue';
 import { mapSupabaseOrder } from '@/lib/utils/orderMapper';
-import { AdminDashboardClient } from '@/components/admin/AdminDashboardClient';
-import { BrandLogo } from '@/components/ui/BrandLogo';
+import { OverviewClient } from '@/components/admin/modules/OverviewClient';
+import type { InventoryMovement } from '@/types/ecommerce';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminPage() {
-  const supabase = await createServerSupabaseClient();
+export default async function AdminOverviewPage() {
   const admin = createAdminSupabaseClient();
-
-  if (!supabase || !admin) {
-    return (
-      <div className="min-h-[75vh] bg-[#F5F1E9] flex items-center justify-center px-4 py-16">
-        <div className="max-w-lg w-full bg-[#FFFFFF] border border-[#E6DED1] p-10 text-center space-y-5">
-          <BrandLogo variant="emblem" className="mx-auto" />
-          <ShieldAlert className="w-8 h-8 text-[#C3A36B] mx-auto" strokeWidth={1.4} />
-          <p className="text-[11px] tracking-[0.22em] uppercase text-[#C3A36B] font-semibold">
-            Protected Administration
-          </p>
-          <h1 className="font-serif text-3xl text-[#44372D]">
-            Supabase Configuration Required
-          </h1>
-          <p className="text-sm text-[#8B8175] leading-relaxed">
-            For production security, demo credentials have been removed. Configure{' '}
-            <code className="text-[#44372D]">NEXT_PUBLIC_SUPABASE_URL</code>,{' '}
-            <code className="text-[#44372D]">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>, and{' '}
-            <code className="text-[#44372D]">SUPABASE_SERVICE_ROLE_KEY</code> in Vercel
-            Environment Variables, run the migrations in{' '}
-            <code className="text-[#44372D]">supabase/migrations/</code>, and sign in with
-            a verified administrator account (<code className="text-[#44372D]">profiles.role = &apos;admin&apos;</code>).
-          </p>
-          <div className="pt-2 flex flex-wrap justify-center gap-3">
-            <Link
-              href="/login"
-              className="px-7 py-3.5 bg-[#44372D] text-[#F5F1E9] text-xs tracking-[0.18em] uppercase"
-            >
-              Sign In
-            </Link>
-            <Link
-              href="/"
-              className="px-7 py-3.5 border border-[#44372D] text-[#44372D] text-xs tracking-[0.18em] uppercase"
-            >
-              Storefront
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return (
-      <div className="min-h-[75vh] bg-[#F5F1E9] flex items-center justify-center px-4 py-16">
-        <div className="max-w-md w-full bg-[#FFFFFF] border border-[#E6DED1] p-10 text-center space-y-5">
-          <BrandLogo variant="emblem" className="mx-auto" />
-          <h1 className="font-serif text-3xl text-[#44372D]">Administrator Sign In</h1>
-          <p className="text-sm text-[#8B8175]">
-            Only authenticated administrators can access the LUMISOLE Admin Console.
-          </p>
-          <Link
-            href="/login"
-            className="inline-block px-7 py-3.5 bg-[#44372D] text-[#F5F1E9] text-xs tracking-[0.18em] uppercase"
-          >
-            Sign In
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  const { data: profile } = await admin
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .single();
-
-  if (profile?.role !== 'admin') {
-    return (
-      <div className="min-h-[75vh] bg-[#F5F1E9] flex items-center justify-center px-4 py-16">
-        <div className="max-w-md w-full bg-[#FFFFFF] border border-[#E6DED1] p-10 text-center space-y-4">
-          <ShieldAlert className="w-10 h-10 text-[#9E3B33] mx-auto" strokeWidth={1.4} />
-          <h1 className="font-serif text-3xl text-[#44372D]">Access Restricted</h1>
-          <p className="text-sm text-[#8B8175]">
-            Your account ({user.email}) does not have administrator privileges.
-          </p>
-          <Link
-            href="/"
-            className="inline-block px-7 py-3.5 border border-[#44372D] text-[#44372D] text-xs tracking-[0.18em] uppercase"
-          >
-            Return to Storefront
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  const [{ data: ordersData }, liveProducts] = await Promise.all([
-    admin.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }),
+  const [liveProducts, ordersRes, customersRes, movementsRes] = await Promise.all([
     getLiveProducts(),
+    admin
+      ? admin
+          .from('orders')
+          .select('*, order_items(*)')
+          .order('created_at', { ascending: false })
+          .limit(200)
+      : Promise.resolve({ data: [] }),
+    admin
+      ? admin.from('profiles').select('id', { count: 'exact', head: true })
+      : Promise.resolve({ count: 0 }),
+    admin
+      ? admin
+          .from('inventory_movements')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(20)
+      : Promise.resolve({ data: [] }),
   ]);
 
+  const movements: InventoryMovement[] = (movementsRes.data ?? []).map((m) => ({
+    id: String(m.id),
+    variantId: m.variant_id ? String(m.variant_id) : undefined,
+    productId: m.product_id ? String(m.product_id) : undefined,
+    productName: String(m.product_name ?? ''),
+    size: String(m.size ?? ''),
+    movementType: m.movement_type,
+    quantity: Number(m.quantity ?? 0),
+    previousQuantity: Number(m.previous_quantity ?? 0),
+    newQuantity: Number(m.new_quantity ?? 0),
+    referenceType: m.reference_type ?? undefined,
+    referenceId: m.reference_id ?? undefined,
+    reason: m.reason ?? undefined,
+    createdByEmail: m.created_by_email ?? undefined,
+    createdAt: String(m.created_at ?? new Date().toISOString()),
+  }));
+
   return (
-    <AdminDashboardClient
-      initialProducts={liveProducts}
-      initialOrders={(ordersData ?? []).map(mapSupabaseOrder)}
-      adminEmail={user.email ?? 'Admin'}
+    <OverviewClient
+      products={liveProducts}
+      orders={(ordersRes.data ?? []).map(mapSupabaseOrder)}
+      totalCustomers={customersRes.count ?? 0}
+      movements={movements}
     />
   );
 }

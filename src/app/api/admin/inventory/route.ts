@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { requireAdmin, recordAuditLog } from '@/lib/auth/adminGuard';
 import { getLiveProducts } from '@/lib/products/catalogue';
+import { invalidateStorefrontCache } from '@/lib/cache/redis';
 import {
   adjustDemoVariantStock,
   getDemoInventoryMovements,
@@ -288,6 +289,8 @@ export async function POST(request: Request) {
         details: { productId, size, previous: currentStock, next: nextStock, reason },
       });
 
+      await invalidateStorefrontCache();
+
       return apiSuccess({
         newStock: nextStock,
         lowStockThreshold: Number(variantRow.low_stock_threshold ?? 5),
@@ -318,6 +321,8 @@ export async function POST(request: Request) {
       entityId: `${productId}:${size}`,
       details: { productId, size, next: demoRes.newStock, reason },
     });
+
+    await invalidateStorefrontCache();
 
     return apiSuccess({
       newStock: demoRes.newStock,

@@ -2,6 +2,7 @@ import { SAMPLE_PRODUCTS } from '@/data/products';
 import { getDemoProducts } from '@/data/store';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { getOrSetStorefrontCache } from '@/lib/cache/redis';
 import type { CategorySlug, GenderSlug, Product, ProductVariant } from '@/types/ecommerce';
 
 interface DbVariantRow {
@@ -53,19 +54,52 @@ function mapDbProduct(row: DbProductRow): Product {
           .map((i) => i.url)
       : sampleMatch?.images ?? ['/images/products/shoe-loafer-espresso.jpg'];
 
-  const variants: ProductVariant[] =
-    row.product_variants && row.product_variants.length > 0
-      ? row.product_variants.map((v) => ({
-          id: v.id,
-          size: v.size,
-          colour: v.colour ?? row.color,
-          sku: v.sku ?? `${row.slug.slice(0, 6).toUpperCase()}-${v.size}`,
-          stock: Number(v.stock ?? 0),
-          reservedQuantity: Number(v.reserved_quantity ?? 0),
-          lowStockThreshold: Number(v.low_stock_threshold ?? 5),
-          isActive: Boolean(v.is_active ?? true),
-        }))
-      : sampleMatch?.variants ?? [];
+  const dbVariantsBySize = new Map(
+    (row.product_variants ?? []).map((v) => [v.size, v])
+  );
+
+  let variants: ProductVariant[] = [];
+  if (sampleMatch && sampleMatch.variants.length > 0) {
+    variants = sampleMatch.variants.map((sv) => {
+      const dbv = dbVariantsBySize.get(sv.size);
+      if (!dbv) return sv;
+      return {
+        id: dbv.id,
+        size: dbv.size,
+        colour: dbv.colour ?? row.color,
+        sku: dbv.sku ?? sv.sku,
+        stock: Number(dbv.stock ?? 0),
+        reservedQuantity: Number(dbv.reserved_quantity ?? 0),
+        lowStockThreshold: Number(dbv.low_stock_threshold ?? 5),
+        isActive: Boolean(dbv.is_active ?? true),
+      };
+    });
+    for (const dbv of row.product_variants ?? []) {
+      if (!variants.some((v) => v.size === dbv.size)) {
+        variants.push({
+          id: dbv.id,
+          size: dbv.size,
+          colour: dbv.colour ?? row.color,
+          sku: dbv.sku ?? `${row.slug.slice(0, 6).toUpperCase()}-${dbv.size}`,
+          stock: Number(dbv.stock ?? 0),
+          reservedQuantity: Number(dbv.reserved_quantity ?? 0),
+          lowStockThreshold: Number(dbv.low_stock_threshold ?? 5),
+          isActive: Boolean(dbv.is_active ?? true),
+        });
+      }
+    }
+  } else if (row.product_variants && row.product_variants.length > 0) {
+    variants = row.product_variants.map((v) => ({
+      id: v.id,
+      size: v.size,
+      colour: v.colour ?? row.color,
+      sku: v.sku ?? `${row.slug.slice(0, 6).toUpperCase()}-${v.size}`,
+      stock: Number(v.stock ?? 0),
+      reservedQuantity: Number(v.reserved_quantity ?? 0),
+      lowStockThreshold: Number(v.low_stock_threshold ?? 5),
+      isActive: Boolean(v.is_active ?? true),
+    }));
+  }
 
   return {
     id: row.id,
@@ -93,33 +127,47 @@ function mapDbProduct(row: DbProductRow): Product {
 }
 
 export async function getLiveProducts(): Promise<Product[]> {
-  const client = createAdminSupabaseClient() ?? (await createServerSupabaseClient());
-  if (client) {
-    const { data, error } = await client
-      .from('products')
-      .select('*, product_images(*), product_variants(*)')
-      .eq('status', 'active')
-      .order('created_at', { ascending: false });
+  const { data } = await getOrSetStorefrontCache(
+    (ver) => `lumisole:products:all:v${ver}`,
+    120,
+    async () => {
+      const client = createAdminSupabaseClient() ?? (await createServerSupabaseClient());
+      if (client) {
+        const { data: rows, error } = await client
+          .from('products')
+          .select('*, product_images(*), product_variants(*)')
+          .eq('status', 'active')
+          .order('created_at', { ascending: false });
 
-    if (!error && data && data.length > 0) {
-      return (data as DbProductRow[]).map(mapDbProduct);
+        if (!error && rows && rows.length > 0) {
+          return (rows as DbProductRow[]).map(mapDbProduct);
+        }
+      }
+      return getDemoProducts();
     }
-  }
-  return getDemoProducts();
+  );
+  return data;
 }
 
 export async function getLiveProductBySlug(slug: string): Promise<Product | null> {
-  const client = createAdminSupabaseClient() ?? (await createServerSupabaseClient());
-  if (client) {
-    const { data, error } = await client
-      .from('products')
-      .select('*, product_images(*), product_variants(*)')
-      .eq('slug', slug)
-      .maybeSingle();
+  const { data } = await getOrSetStorefrontCache(
+    (ver) => `lumisole:product:${slug}:v${ver}`,
+    120,
+    async () => {
+      const client = createAdminSupabaseClient() ?? (await createServerSupabaseClient());
+      if (client) {
+        const { data: row, error } = await client
+          .from('products')
+          .select('*, product_images(*), product_variants(*)')
+          .eq('slug', slug)
+          .maybeSingle();
 
-    if (!error && data) {
-      return mapDbProduct(data as DbProductRow);
+        if (!error && row) {
+          return mapDbProduct(row as DbProductRow);
+        }
+      }
+      return getDemoProducts().find((p) => p.slug === slug) ?? null;
     }
-  }
-  return getDemoProducts().find((p) => p.slug === slug) ?? null;
+  );
+  return data;
 }

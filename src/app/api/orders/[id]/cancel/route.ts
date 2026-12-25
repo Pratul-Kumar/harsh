@@ -3,6 +3,8 @@ import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { cancelDemoOrderAtomic } from '@/lib/inventory/storeInventory';
 import { mapSupabaseOrder } from '@/lib/utils/orderMapper';
+import { invalidateStorefrontCache } from '@/lib/cache/redis';
+import { checkRateLimit } from '@/lib/security/rateLimit';
 import { apiError, apiSuccess, logServerError } from '@/lib/utils/api';
 
 const cancelBodySchema = z.object({
@@ -14,6 +16,16 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const rl = await checkRateLimit({
+      request,
+      scope: 'orders_cancel',
+      maxRequests: 15,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return apiError('Too many cancellation requests. Please try again shortly.', 429);
+    }
+
     const { id: orderId } = await context.params;
     if (!orderId) {
       return apiError('Order ID is required.', 400);
@@ -86,6 +98,8 @@ export async function POST(
         .eq('id', orderId)
         .single();
 
+      await invalidateStorefrontCache();
+
       return apiSuccess({
         cancelled: true,
         alreadyCancelled: Boolean(result.already_cancelled),
@@ -105,6 +119,8 @@ export async function POST(
     if (!result.ok) {
       return apiError(result.error, result.status);
     }
+
+    await invalidateStorefrontCache();
 
     return apiSuccess({
       cancelled: true,

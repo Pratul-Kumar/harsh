@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -12,10 +13,13 @@ import {
   Menu,
   X,
   ChevronDown,
+  Loader2,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { useStore } from '@/context/StoreContext';
 import { createClient } from '@/lib/supabase/client';
+import { formatINR } from '@/lib/utils/format';
+import type { Product } from '@/types/ecommerce';
 
 const MARQUEE_TEXT =
   'DISCOVER EVERYDAY ELEGANCE  ✦  COMPLIMENTARY SHIPPING ON ORDERS ABOVE ₹999';
@@ -45,6 +49,10 @@ export const Navbar: React.FC = () => {
   const [shopOpen, setShopOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<Product[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const searchSeqRef = useRef(0);
   const [signedInName, setSignedInName] = useState<string | null>(null);
 
   useEffect(() => {
@@ -90,6 +98,52 @@ export const Navbar: React.FC = () => {
     setShopOpen(false);
   }, [pathname]);
 
+  useEffect(() => {
+    if (!searchOpen) return;
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setSearchResults([]);
+      setSearchLoading(false);
+      setSearchError('');
+      return;
+    }
+
+    const controller = new AbortController();
+    const seq = ++searchSeqRef.current;
+    setSearchLoading(true);
+    setSearchError('');
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/products?q=${encodeURIComponent(trimmed)}&limit=6`,
+          { signal: controller.signal }
+        );
+        if (!res.ok) {
+          throw new Error('Search unavailable');
+        }
+        const data = await res.json();
+        if (seq === searchSeqRef.current) {
+          setSearchResults(Array.isArray(data.products) ? data.products : []);
+        }
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        if (seq === searchSeqRef.current) {
+          setSearchError('Unable to fetch search results. Please try again.');
+        }
+      } finally {
+        if (seq === searchSeqRef.current) {
+          setSearchLoading(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery, searchOpen]);
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const q = searchQuery.trim();
@@ -104,7 +158,7 @@ export const Navbar: React.FC = () => {
     pathname.startsWith('/women');
 
   return (
-    <header className="sticky top-0 z-50 w-full">
+    <header className="sticky top-0 z-50 w-full overflow-x-clip">
       {/* Moving Seamless Announcement Strip */}
       <div className="marquee-wrapper overflow-hidden bg-[#44372D] text-[#F5F1E9] py-2 select-none">
         <div className="marquee-track text-[10px] sm:text-[11px] tracking-[0.22em] uppercase font-medium">
@@ -124,7 +178,7 @@ export const Navbar: React.FC = () => {
             : 'bg-[#F5F1E9]/90 backdrop-blur-xs border-[#E6DED1]/75'
         }`}
       >
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-[72px] flex items-center justify-between gap-4">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 h-[72px] flex items-center justify-between gap-2 sm:gap-4">
           {/* Mobile Menu Toggle */}
           <button
             type="button"
@@ -315,22 +369,27 @@ export const Navbar: React.FC = () => {
             >
               <form
                 onSubmit={handleSearch}
-                className="max-w-3xl mx-auto px-4 sm:px-6 py-4 flex items-center gap-3"
+                className="max-w-3xl mx-auto px-4 sm:px-6 py-4 flex items-center gap-2 sm:gap-3"
               >
                 <div className="flex-1 flex items-center gap-2.5 bg-[#F5F1E9]/55 border border-[#E6DED1] rounded-[var(--radius-input)] px-3.5 py-2 focus-within:border-[#C3A36B] transition-colors">
-                  <Search className="w-4 h-4 text-[#8B8175] shrink-0" strokeWidth={1.5} />
+                  {searchLoading ? (
+                    <Loader2 className="w-4 h-4 text-[#C3A36B] animate-spin shrink-0" strokeWidth={1.6} />
+                  ) : (
+                    <Search className="w-4 h-4 text-[#8B8175] shrink-0" strokeWidth={1.5} />
+                  )}
                   <input
                     type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search loafers, sneakers, slides, men, women, or colours..."
+                    placeholder="Search loafers, sneakers, slides, or colours..."
                     autoFocus
+                    aria-label="Search footwear"
                     className="w-full bg-transparent text-sm text-[#44372D] placeholder:text-[#8B8175] focus:outline-none"
                   />
                 </div>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-[var(--radius-button)] bg-[#44372D] text-[#F5F1E9] text-[11px] tracking-[0.16em] uppercase hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors active:scale-[0.98] shrink-0"
+                  className="px-4 sm:px-5 py-2.5 rounded-[var(--radius-button)] bg-[#44372D] text-[#F5F1E9] text-[11px] tracking-[0.16em] uppercase hover:bg-[#C3A36B] hover:text-[#44372D] transition-colors active:scale-[0.98] shrink-0"
                 >
                   Search
                 </button>
@@ -343,6 +402,47 @@ export const Navbar: React.FC = () => {
                   <X className="w-4 h-4" />
                 </button>
               </form>
+
+              {searchQuery.trim().length > 0 && (
+                <div className="max-w-3xl mx-auto px-4 sm:px-6 pb-4">
+                  {searchError ? (
+                    <p className="text-xs text-[#9E3B33] py-2">{searchError}</p>
+                  ) : !searchLoading && searchResults.length === 0 ? (
+                    <p className="text-xs text-[#8B8175] py-2">
+                      No footwear matched &ldquo;{searchQuery.trim()}&rdquo;. Try loafers, slides, or sneakers.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                      {searchResults.map((item) => (
+                        <Link
+                          key={item.id}
+                          href={`/product/${item.slug}`}
+                          onClick={() => setSearchOpen(false)}
+                          className="flex items-center gap-3 p-2 rounded-[6px] border border-[#E6DED1] hover:border-[#C3A36B] transition-colors bg-[#F5F1E9]/40"
+                        >
+                          <div className="relative w-11 h-13 shrink-0 rounded-[4px] overflow-hidden bg-[#EAE3D8]">
+                            <Image
+                              src={item.images[0]}
+                              alt={item.name}
+                              fill
+                              sizes="44px"
+                              className="object-cover"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-medium text-[#44372D] truncate">
+                              {item.name}
+                            </p>
+                            <p className="text-[11px] text-[#8B8175]">
+                              {item.color} · {formatINR(item.price)}
+                            </p>
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </motion.div>
           )}
         </AnimatePresence>

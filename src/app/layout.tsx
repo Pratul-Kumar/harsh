@@ -1,11 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { StoreProvider } from '@/context/StoreContext';
-import { OpeningIntro } from '@/components/animations/OpeningIntro';
-import { Navbar } from '@/components/navigation/Navbar';
-import { Footer } from '@/components/layout/Footer';
-import { CartDrawer } from '@/components/cart/CartDrawer';
-import { ToastViewport } from '@/components/layout/ToastViewport';
+import { StorefrontChrome } from '@/components/layout/StorefrontChrome';
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://lumisole-footwear.vercel.app';
 
@@ -66,12 +62,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen flex flex-col bg-[#F5F1E9] text-[#44372D] antialiased overflow-x-hidden">
         <StoreProvider>
-          <OpeningIntro />
-          <Navbar />
-          <CartDrawer />
-          <ToastViewport />
-          <main className="flex-1">{children}</main>
-          <Footer />
+          <StorefrontChrome>{children}</StorefrontChrome>
         </StoreProvider>
       </body>
     </html>

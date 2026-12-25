@@ -2,6 +2,7 @@
 
 import React, { useRef } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 
@@ -37,7 +38,7 @@ export const HeroSection: React.FC = () => {
               initial={reduced ? false : { opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.75, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-              className="font-serif text-5xl sm:text-6xl lg:text-[72px] font-medium text-[#44372D] leading-[1.02] tracking-tight"
+              className="font-serif text-4xl sm:text-6xl lg:text-[72px] font-medium text-[#44372D] leading-[1.02] tracking-tight"
             >
               Step Into Your Style.
             </motion.h1>
@@ -84,15 +85,22 @@ export const HeroSection: React.FC = () => {
               transition={{ duration: 0.8, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
               className="relative aspect-[4/3] sm:aspect-[16/11] lg:aspect-[5/4] overflow-hidden rounded-[var(--radius-editorial)] bg-[#EAE3D8] border border-[#E6DED1] shadow-[0_20px_50px_rgba(68,55,45,0.08)]"
             >
-              <motion.img
+              <motion.div
                 style={{ y: imageY }}
                 initial={reduced ? false : { scale: 1.05 }}
                 animate={{ scale: 1.01 }}
                 transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
-                src="/images/campaigns/hero-footwear.jpg"
-                alt="LUMISOLE editorial footwear campaign on travertine stone"
-                className="w-full h-full object-cover will-change-transform"
-              />
+                className="relative w-full h-full will-change-transform"
+              >
+                <Image
+                  src="/images/campaigns/hero-footwear.jpg"
+                  alt="LUMISOLE editorial footwear campaign on travertine stone"
+                  fill
+                  priority
+                  sizes="(max-width: 1024px) 100vw, 58vw"
+                  className="object-cover"
+                />
+              </motion.div>
             </motion.div>
           </div>
         </div>

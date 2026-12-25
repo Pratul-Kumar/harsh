@@ -12,6 +12,8 @@ import {
   deductDemoOrderStock,
   recordDemoStatusHistory,
 } from '@/lib/inventory/storeInventory';
+import { invalidateStorefrontCache } from '@/lib/cache/redis';
+import { checkRateLimit } from '@/lib/security/rateLimit';
 import { apiError, apiSuccess, logServerError } from '@/lib/utils/api';
 import type { Order } from '@/types/ecommerce';
 
@@ -49,6 +51,16 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const rl = await checkRateLimit({
+      request,
+      scope: 'orders_create',
+      maxRequests: 15,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return apiError('Too many order requests. Please wait a moment and try again.', 429);
+    }
+
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object') {
       return apiError('Invalid request payload.', 400);
@@ -276,6 +288,7 @@ export async function POST(request: Request) {
       });
     }
 
+    await invalidateStorefrontCache();
     const emailStatus = await sendOrderNotificationEmails(order);
 
     return apiSuccess({ order, emailStatus }, 201);

@@ -15,22 +15,52 @@ const ALLOWED_STATUSES: OrderStatus[] = [
   'Cancelled',
 ];
 
-export async function GET() {
+export async function GET(request: Request) {
   const auth = await requireAdmin();
   if (!auth.ok) {
     return apiError(auth.error, auth.status);
   }
 
-  const { data, error } = await auth.admin
+  const url = new URL(request.url);
+  const cursor = url?.searchParams.get('cursor');
+  const statusFilter = url?.searchParams.get('status');
+  const rawLimit = Number(url?.searchParams.get('limit') ?? 50);
+  const limit = Number.isFinite(rawLimit)
+    ? Math.max(1, Math.min(Math.floor(rawLimit), 100))
+    : 50;
+
+  let query = auth.admin
     .from('orders')
     .select('*, order_items(*)')
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .limit(limit + 1);
+
+  if (cursor) {
+    query = query.lt('created_at', cursor);
+  }
+  if (statusFilter && statusFilter !== 'all') {
+    query = query.eq('order_status', statusFilter);
+  }
+
+  const { data, error } = await query;
 
   if (error) {
     logServerError('GET /api/admin/orders', error);
     return apiError('Unable to fetch orders.', 500);
   }
-  return apiSuccess({ orders: (data ?? []).map(mapSupabaseOrder) });
+
+  const rows = data ?? [];
+  const hasMore = rows.length > limit;
+  const sliced = hasMore ? rows.slice(0, limit) : rows;
+  const nextCursor =
+    hasMore && sliced.length > 0
+      ? String(sliced[sliced.length - 1].created_at ?? '')
+      : null;
+
+  return apiSuccess({
+    orders: sliced.map(mapSupabaseOrder),
+    pagination: { limit, hasMore, nextCursor },
+  });
 }
 
 export async function PATCH(request: Request) {

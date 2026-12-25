@@ -55,6 +55,7 @@ export interface InventoryMovement {
 export interface Product {
   id: string;
   slug: string;
+  sku?: string;
   name: string;
   category: CategorySlug;
   gender: GenderSlug;
@@ -73,6 +74,9 @@ export interface Product {
   isBestseller: boolean;
   popularityScore: number;
   isSample: boolean;
+  seoTitle?: string;
+  seoDescription?: string;
+  seoKeywords?: string;
   createdAt: string;
 }
 
