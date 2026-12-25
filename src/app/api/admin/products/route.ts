@@ -1,39 +1,7 @@
-import { NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { z } from 'zod';
+import { requireAdmin, recordAuditLog } from '@/lib/auth/adminGuard';
 import { productAdminSchema } from '@/lib/validations/schemas';
-
-async function requireAdmin() {
-  const supabase = await createServerSupabaseClient();
-  const admin = createAdminSupabaseClient();
-
-  if (!supabase || !admin) {
-    return {
-      ok: false as const,
-      status: 503,
-      error: 'Supabase authentication is not configured on this server.',
-    };
-  }
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return { ok: false as const, status: 401, error: 'Authentication required.' };
-  }
-
-  const { data: profile } = await admin
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .single();
-
-  if (profile?.role !== 'admin') {
-    return { ok: false as const, status: 403, error: 'Administrator privileges required.' };
-  }
-
-  return { ok: true as const, admin };
-}
+import { apiError, apiSuccess, logServerError } from '@/lib/utils/api';
 
 function isValidImageUrl(val: string): boolean {
   const trimmed = val.trim();
@@ -44,136 +12,221 @@ function isValidImageUrl(val: string): boolean {
   );
 }
 
+const productPatchSchema = z.object({
+  id: z.string().trim().min(1, 'Product ID is required').max(120),
+  name: z.string().trim().min(2).max(120).optional(),
+  category: z.enum(['shoes', 'slippers']).optional(),
+  gender: z.enum(['men', 'women', 'unisex']).optional(),
+  subcategory: z.string().trim().min(2).max(60).optional(),
+  description: z.string().trim().min(10).max(2000).optional(),
+  price: z.coerce.number().int().min(100).max(500000).optional(),
+  originalPrice: z.coerce.number().int().min(100).max(500000).optional(),
+  status: z.enum(['active', 'draft', 'archived']).optional(),
+  isNewArrival: z.boolean().optional(),
+  isBestseller: z.boolean().optional(),
+  images: z
+    .array(z.string().trim().refine(isValidImageUrl, 'Invalid image URL'))
+    .min(1)
+    .max(10)
+    .optional(),
+});
+
 export async function POST(request: Request) {
   const auth = await requireAdmin();
   if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return apiError(auth.error, auth.status);
   }
 
-  const body = await request.json();
-  const parsed = productAdminSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || 'Invalid product payload' },
-      { status: 400 }
-    );
+  try {
+    const body = await request.json().catch(() => null);
+    const parsed = productAdminSchema.safeParse(body);
+    if (!parsed.success) {
+      return apiError(
+        parsed.error.issues[0]?.message || 'Invalid product payload.',
+        400
+      );
+    }
+
+    const slug = `${parsed.data.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '')}-${Date.now().toString(36)}`;
+
+    const original = parsed.data.originalPrice ?? parsed.data.price;
+    const discount =
+      original > parsed.data.price
+        ? Math.round(((original - parsed.data.price) / original) * 100)
+        : 0;
+
+    const images = (parsed.data.images ?? []).filter(isValidImageUrl);
+
+    const { data, error } = await auth.admin
+      .from('products')
+      .insert({
+        slug,
+        name: parsed.data.name,
+        category_slug: parsed.data.category,
+        gender: parsed.data.gender,
+        subcategory: parsed.data.subcategory,
+        description: parsed.data.description,
+        price: parsed.data.price,
+        original_price: original,
+        discount_percent: discount,
+        color: parsed.data.color,
+        color_hex: parsed.data.colorHex,
+        status: parsed.data.status,
+        is_new_arrival: parsed.data.isNewArrival,
+        is_bestseller: parsed.data.isBestseller,
+        is_sample: false,
+      })
+      .select()
+      .single();
+
+    if (error || !data) {
+      logServerError('POST /api/admin/products', error);
+      return apiError('Unable to create product.', 500);
+    }
+
+    if (images.length > 0) {
+      await auth.admin.from('product_images').insert(
+        images.map((url, idx) => ({
+          product_id: data.id,
+          url,
+          alt_text: parsed.data.name,
+          sort_order: idx,
+        }))
+      );
+    }
+
+    await recordAuditLog({
+      admin: auth.admin,
+      actorId: auth.user.id,
+      actorEmail: auth.user.email,
+      action: 'product.create',
+      entityType: 'product',
+      entityId: data.id,
+      details: { name: parsed.data.name, price: parsed.data.price },
+    });
+
+    return apiSuccess({ product: { ...data, images } }, 201);
+  } catch (err) {
+    logServerError('POST /api/admin/products', err);
+    return apiError('Invalid request body.', 400);
   }
-
-  const slug = `${parsed.data.name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/(^-|-$)/g, '')}-${Date.now().toString(36)}`;
-
-  const original = parsed.data.originalPrice ?? parsed.data.price;
-  const discount =
-    original > parsed.data.price
-      ? Math.round(((original - parsed.data.price) / original) * 100)
-      : 0;
-
-  const images = (parsed.data.images ?? []).filter(isValidImageUrl);
-
-  const { data, error } = await auth.admin
-    .from('products')
-    .insert({
-      slug,
-      name: parsed.data.name,
-      category_slug: parsed.data.category,
-      gender: parsed.data.gender,
-      subcategory: parsed.data.subcategory,
-      description: parsed.data.description,
-      price: parsed.data.price,
-      original_price: original,
-      discount_percent: discount,
-      color: parsed.data.color,
-      color_hex: parsed.data.colorHex,
-      status: parsed.data.status,
-      is_new_arrival: parsed.data.isNewArrival,
-      is_bestseller: parsed.data.isBestseller,
-      is_sample: false,
-    })
-    .select()
-    .single();
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  if (images.length > 0) {
-    await auth.admin.from('product_images').insert(
-      images.map((url, idx) => ({
-        product_id: data.id,
-        url,
-        alt_text: parsed.data.name,
-        sort_order: idx,
-      }))
-    );
-  }
-
-  return NextResponse.json({ product: { ...data, images } }, { status: 201 });
 }
 
 export async function PATCH(request: Request) {
   const auth = await requireAdmin();
   if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return apiError(auth.error, auth.status);
   }
 
   try {
-    const body = await request.json();
-    const { id, images } = body;
-
-    if (!id || !Array.isArray(images) || images.length === 0) {
-      return NextResponse.json(
-        { error: 'Product ID and at least one image are required.' },
-        { status: 400 }
+    const body = await request.json().catch(() => null);
+    const parsed = productPatchSchema.safeParse(body);
+    if (!parsed.success) {
+      return apiError(
+        parsed.error.issues[0]?.message || 'Invalid product update payload.',
+        400
       );
     }
 
-    const sanitized = images
-      .filter((u): u is string => typeof u === 'string' && isValidImageUrl(u))
-      .map((u) => u.trim());
+    const { id, images, ...fields } = parsed.data;
+    const updates: Record<string, unknown> = {};
 
-    if (sanitized.length === 0) {
-      return NextResponse.json(
-        { error: 'No valid image URLs provided.' },
-        { status: 400 }
+    if (fields.name !== undefined) updates.name = fields.name;
+    if (fields.category !== undefined) updates.category_slug = fields.category;
+    if (fields.gender !== undefined) updates.gender = fields.gender;
+    if (fields.subcategory !== undefined) updates.subcategory = fields.subcategory;
+    if (fields.description !== undefined) updates.description = fields.description;
+    if (fields.status !== undefined) updates.status = fields.status;
+    if (fields.isNewArrival !== undefined) updates.is_new_arrival = fields.isNewArrival;
+    if (fields.isBestseller !== undefined) updates.is_bestseller = fields.isBestseller;
+
+    if (fields.price !== undefined) {
+      updates.price = fields.price;
+      const original = fields.originalPrice ?? fields.price;
+      updates.original_price = original;
+      updates.discount_percent =
+        original > fields.price
+          ? Math.round(((original - fields.price) / original) * 100)
+          : 0;
+    } else if (fields.originalPrice !== undefined) {
+      updates.original_price = fields.originalPrice;
+    }
+
+    if (Object.keys(updates).length > 0) {
+      updates.updated_at = new Date().toISOString();
+      const { error: prodErr } = await auth.admin
+        .from('products')
+        .update(updates)
+        .eq('id', id);
+
+      if (prodErr) {
+        logServerError('PATCH /api/admin/products update', prodErr);
+        return apiError('Unable to update product details.', 500);
+      }
+    }
+
+    if (images && images.length > 0) {
+      await auth.admin.from('product_images').delete().eq('product_id', id);
+      const { error: imgErr } = await auth.admin.from('product_images').insert(
+        images.map((url, idx) => ({
+          product_id: id,
+          url,
+          sort_order: idx,
+        }))
       );
+
+      if (imgErr) {
+        logServerError('PATCH /api/admin/products images', imgErr);
+        return apiError('Unable to update product images.', 500);
+      }
     }
 
-    await auth.admin.from('product_images').delete().eq('product_id', id);
-    const { error } = await auth.admin.from('product_images').insert(
-      sanitized.map((url, idx) => ({
-        product_id: id,
-        url,
-        sort_order: idx,
-      }))
-    );
+    await recordAuditLog({
+      admin: auth.admin,
+      actorId: auth.user.id,
+      actorEmail: auth.user.email,
+      action: 'product.update',
+      entityType: 'product',
+      entityId: id,
+      details: { updatedFields: Object.keys(updates), imageCount: images?.length },
+    });
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    return NextResponse.json({ id, images: sanitized });
-  } catch {
-    return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
+    return apiSuccess({ id, ...fields, ...(images ? { images } : {}) });
+  } catch (err) {
+    logServerError('PATCH /api/admin/products', err);
+    return apiError('Invalid request body.', 400);
   }
 }
 
 export async function DELETE(request: Request) {
   const auth = await requireAdmin();
   if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return apiError(auth.error, auth.status);
   }
 
   const { searchParams } = new URL(request.url);
   const id = searchParams.get('id');
   if (!id) {
-    return NextResponse.json({ error: 'Product ID required' }, { status: 400 });
+    return apiError('Product ID required.', 400);
   }
 
   const { error } = await auth.admin.from('products').delete().eq('id', id);
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    logServerError('DELETE /api/admin/products', error);
+    return apiError('Unable to delete product.', 500);
   }
-  return NextResponse.json({ deleted: true });
+
+  await recordAuditLog({
+    admin: auth.admin,
+    actorId: auth.user.id,
+    actorEmail: auth.user.email,
+    action: 'product.delete',
+    entityType: 'product',
+    entityId: id,
+  });
+
+  return apiSuccess({ deleted: true });
 }

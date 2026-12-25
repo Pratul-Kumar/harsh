@@ -56,8 +56,17 @@ export const AdminDashboardClient: React.FC<AdminDashboardClientProps> = ({
   const [uploading, setUploading] = useState(false);
   const addFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Edit Existing Product Images Modal state
+  // Edit Existing Product Modal state
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    category: 'shoes' as 'shoes' | 'slippers',
+    gender: 'unisex' as 'men' | 'women' | 'unisex',
+    price: '0',
+    originalPrice: '0',
+    status: 'active' as 'active' | 'draft' | 'archived',
+    description: '',
+  });
   const [editImages, setEditImages] = useState<string[]>([]);
   const [editUrlInput, setEditUrlInput] = useState('');
   const [editUploading, setEditUploading] = useState(false);
@@ -164,6 +173,15 @@ export const AdminDashboardClient: React.FC<AdminDashboardClientProps> = ({
 
   const openEditImages = (product: Product) => {
     setEditingProduct(product);
+    setEditForm({
+      name: product.name,
+      category: product.category,
+      gender: product.gender,
+      price: String(product.price),
+      originalPrice: String(product.originalPrice ?? product.price),
+      status: product.status,
+      description: product.description,
+    });
     setEditImages([...product.images]);
     setEditUrlInput('');
   };
@@ -174,27 +192,60 @@ export const AdminDashboardClient: React.FC<AdminDashboardClientProps> = ({
       showFeedback('Please keep at least one image for the product.', true);
       return;
     }
+    const priceNum = Number(editForm.price);
+    const origNum = Number(editForm.originalPrice);
+    if (!Number.isFinite(priceNum) || priceNum < 100) {
+      showFeedback('Price must be at least ₹100.', true);
+      return;
+    }
     setSavingImages(true);
     try {
       const res = await fetch('/api/admin/products', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: editingProduct.id, images: editImages }),
+        body: JSON.stringify({
+          id: editingProduct.id,
+          name: editForm.name,
+          category: editForm.category,
+          gender: editForm.gender,
+          price: priceNum,
+          originalPrice: Number.isFinite(origNum) && origNum >= 100 ? origNum : priceNum,
+          status: editForm.status,
+          description: editForm.description,
+          images: editImages,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
-        showFeedback(data.error || 'Unable to save images.', true);
+        showFeedback(data.error || 'Unable to save product changes.', true);
         return;
       }
+      const nextOrig = Number.isFinite(origNum) && origNum >= priceNum ? origNum : priceNum;
+      const nextDiscount =
+        nextOrig > priceNum ? Math.round(((nextOrig - priceNum) / nextOrig) * 100) : 0;
+
       setProducts((prev) =>
         prev.map((p) =>
-          p.id === editingProduct.id ? { ...p, images: editImages } : p
+          p.id === editingProduct.id
+            ? {
+                ...p,
+                name: editForm.name,
+                category: editForm.category,
+                gender: editForm.gender,
+                price: priceNum,
+                originalPrice: nextOrig,
+                discountPercent: nextDiscount,
+                status: editForm.status,
+                description: editForm.description,
+                images: editImages,
+              }
+            : p
         )
       );
-      showFeedback(`Updated images for "${editingProduct.name}".`);
+      showFeedback(`Updated "${editForm.name}".`);
       setEditingProduct(null);
     } catch {
-      showFeedback('Unable to save images.', true);
+      showFeedback('Unable to save product changes.', true);
     } finally {
       setSavingImages(false);
     }
@@ -558,7 +609,7 @@ export const AdminDashboardClient: React.FC<AdminDashboardClientProps> = ({
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#E6DED1] text-[11px] uppercase tracking-wider text-[#44372D] hover:border-[#C3A36B]"
                           >
                             <ImageIcon className="w-3.5 h-3.5" />
-                            Images
+                            Edit
                           </button>
                           <button
                             type="button"
@@ -673,7 +724,7 @@ export const AdminDashboardClient: React.FC<AdminDashboardClientProps> = ({
             <div className="flex items-start justify-between border-b border-[#E6DED1] pb-4">
               <div>
                 <p className="text-[10px] tracking-[0.22em] uppercase text-[#C3A36B] font-semibold">
-                  Gallery Manager
+                  Product &amp; Gallery Manager
                 </p>
                 <h2 className="font-serif text-2xl text-[#44372D] mt-0.5">
                   {editingProduct.name}
@@ -687,6 +738,111 @@ export const AdminDashboardClient: React.FC<AdminDashboardClientProps> = ({
               >
                 <X className="w-5 h-5" />
               </button>
+            </div>
+
+            {/* Product Details Fields */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] uppercase tracking-wider text-[#8B8175] mb-1">
+                  Product Name
+                </label>
+                <input
+                  type="text"
+                  value={editForm.name}
+                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                  className="w-full px-3 py-2 border border-[#E6DED1]"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] uppercase tracking-wider text-[#8B8175] mb-1">
+                  Price (INR)
+                </label>
+                <input
+                  type="number"
+                  value={editForm.price}
+                  onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
+                  className="w-full px-3 py-2 border border-[#E6DED1]"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] uppercase tracking-wider text-[#8B8175] mb-1">
+                  Original Price (INR)
+                </label>
+                <input
+                  type="number"
+                  value={editForm.originalPrice}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, originalPrice: e.target.value })
+                  }
+                  className="w-full px-3 py-2 border border-[#E6DED1]"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] uppercase tracking-wider text-[#8B8175] mb-1">
+                  Category
+                </label>
+                <select
+                  value={editForm.category}
+                  onChange={(e) =>
+                    setEditForm({
+                      ...editForm,
+                      category: e.target.value as 'shoes' | 'slippers',
+                    })
+                  }
+                  className="w-full px-3 py-2 border border-[#E6DED1] bg-[#FFFFFF]"
+                >
+                  <option value="shoes">Shoes</option>
+                  <option value="slippers">Slippers</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] uppercase tracking-wider text-[#8B8175] mb-1">
+                  Collection &amp; Status
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={editForm.gender}
+                    onChange={(e) =>
+                      setEditForm({
+                        ...editForm,
+                        gender: e.target.value as 'men' | 'women' | 'unisex',
+                      })
+                    }
+                    className="w-full px-2 py-2 border border-[#E6DED1] bg-[#FFFFFF]"
+                  >
+                    <option value="unisex">Unisex</option>
+                    <option value="men">Men</option>
+                    <option value="women">Women</option>
+                  </select>
+                  <select
+                    value={editForm.status}
+                    onChange={(e) =>
+                      setEditForm({
+                        ...editForm,
+                        status: e.target.value as 'active' | 'draft' | 'archived',
+                      })
+                    }
+                    className="w-full px-2 py-2 border border-[#E6DED1] bg-[#FFFFFF]"
+                  >
+                    <option value="active">Active</option>
+                    <option value="draft">Draft</option>
+                    <option value="archived">Archived</option>
+                  </select>
+                </div>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] uppercase tracking-wider text-[#8B8175] mb-1">
+                  Description
+                </label>
+                <textarea
+                  rows={2}
+                  value={editForm.description}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, description: e.target.value })
+                  }
+                  className="w-full px-3 py-2 border border-[#E6DED1]"
+                />
+              </div>
             </div>
 
             {/* Upload Trigger */}
@@ -796,7 +952,7 @@ export const AdminDashboardClient: React.FC<AdminDashboardClientProps> = ({
                 onClick={handleSaveProductImages}
                 className="px-6 py-2.5 bg-[#C3A36B] text-[#44372D] text-xs uppercase tracking-[0.16em] font-semibold disabled:opacity-60"
               >
-                {savingImages ? 'Saving...' : 'Save Images'}
+                {savingImages ? 'Saving...' : 'Save Changes'}
               </button>
             </div>
           </div>

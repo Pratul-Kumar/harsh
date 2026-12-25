@@ -1,31 +1,72 @@
-import { NextResponse } from 'next/server';
 import { verifyRazorpayWebhookSignature } from '@/lib/payments/razorpay';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { apiError, apiSuccess, logServerError } from '@/lib/utils/api';
 
 export async function POST(request: Request) {
-  const rawBody = await request.text();
-  const signature = request.headers.get('x-razorpay-signature');
-
-  if (!verifyRazorpayWebhookSignature(rawBody, signature)) {
-    return NextResponse.json({ error: 'Invalid webhook signature' }, { status: 401 });
-  }
-
   try {
-    const event = JSON.parse(rawBody);
-    const admin = createAdminSupabaseClient();
+    const rawBody = await request.text();
+    const signature = request.headers.get('x-razorpay-signature');
 
-    if (admin && event?.event === 'payment.captured') {
-      const paymentEntity = event.payload?.payment?.entity;
-      if (paymentEntity?.order_id) {
-        await admin
+    if (!verifyRazorpayWebhookSignature(rawBody, signature)) {
+      return apiError('Invalid webhook signature.', 400);
+    }
+
+    const event = JSON.parse(rawBody);
+    const eventType = event?.event as string | undefined;
+    const paymentEntity = event?.payload?.payment?.entity;
+    const paymentId = paymentEntity?.id as string | undefined;
+    const razorpayOrderId = paymentEntity?.order_id as string | undefined;
+
+    const admin = createAdminSupabaseClient();
+    if (admin && paymentId) {
+      if (eventType === 'payment.captured') {
+        const { data: paymentRow } = await admin
           .from('payments')
-          .update({ status: 'verified', raw_payload: event })
-          .eq('provider_order_id', paymentEntity.order_id);
+          .select('order_id, status')
+          .eq('provider_payment_id', paymentId)
+          .maybeSingle();
+
+        if (paymentRow) {
+          if (paymentRow.status !== 'verified') {
+            await admin
+              .from('payments')
+              .update({ status: 'verified' })
+              .eq('provider_payment_id', paymentId);
+          }
+          await admin
+            .from('orders')
+            .update({ payment_status: 'paid' })
+            .eq('id', paymentRow.order_id);
+        } else if (razorpayOrderId) {
+          await admin
+            .from('payments')
+            .update({ status: 'verified', provider_payment_id: paymentId })
+            .eq('provider_order_id', razorpayOrderId);
+        }
+      } else if (eventType === 'payment.failed') {
+        const { data: paymentRow } = await admin
+          .from('payments')
+          .select('order_id')
+          .eq('provider_payment_id', paymentId)
+          .maybeSingle();
+
+        if (paymentRow) {
+          await admin
+            .from('payments')
+            .update({ status: 'failed' })
+            .eq('provider_payment_id', paymentId);
+
+          await admin
+            .from('orders')
+            .update({ payment_status: 'failed' })
+            .eq('id', paymentRow.order_id);
+        }
       }
     }
 
-    return NextResponse.json({ received: true });
-  } catch {
-    return NextResponse.json({ error: 'Webhook processing error' }, { status: 400 });
+    return apiSuccess({ received: true });
+  } catch (err) {
+    logServerError('POST /api/payments/razorpay/webhook', err);
+    return apiError('Webhook processing error.', 400);
   }
 }

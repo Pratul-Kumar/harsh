@@ -1,7 +1,6 @@
-import { NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { requireAdmin, recordAuditLog } from '@/lib/auth/adminGuard';
 import { mapSupabaseOrder } from '@/lib/utils/orderMapper';
+import { apiError, apiSuccess, logServerError } from '@/lib/utils/api';
 import type { OrderStatus } from '@/types/ecommerce';
 
 const ALLOWED_STATUSES: OrderStatus[] = [
@@ -15,42 +14,10 @@ const ALLOWED_STATUSES: OrderStatus[] = [
   'Cancelled',
 ];
 
-async function requireAdmin() {
-  const supabase = await createServerSupabaseClient();
-  const admin = createAdminSupabaseClient();
-
-  if (!supabase || !admin) {
-    return {
-      ok: false as const,
-      status: 503,
-      error: 'Supabase authentication is not configured on this server.',
-    };
-  }
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return { ok: false as const, status: 401, error: 'Authentication required.' };
-  }
-
-  const { data: profile } = await admin
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .single();
-
-  if (profile?.role !== 'admin') {
-    return { ok: false as const, status: 403, error: 'Administrator privileges required.' };
-  }
-
-  return { ok: true as const, admin };
-}
-
 export async function GET() {
   const auth = await requireAdmin();
   if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return apiError(auth.error, auth.status);
   }
 
   const { data, error } = await auth.admin
@@ -59,21 +26,22 @@ export async function GET() {
     .order('created_at', { ascending: false });
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    logServerError('GET /api/admin/orders', error);
+    return apiError('Unable to fetch orders.', 500);
   }
-  return NextResponse.json({ orders: (data ?? []).map(mapSupabaseOrder) });
+  return apiSuccess({ orders: (data ?? []).map(mapSupabaseOrder) });
 }
 
 export async function PATCH(request: Request) {
   const auth = await requireAdmin();
   if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return apiError(auth.error, auth.status);
   }
 
-  const body = await request.json();
-  const { orderId, orderStatus, paymentStatus } = body;
+  const body = await request.json().catch(() => null);
+  const { orderId, orderStatus, paymentStatus } = body ?? {};
   if (!orderId || !ALLOWED_STATUSES.includes(orderStatus)) {
-    return NextResponse.json({ error: 'Invalid orderId or status' }, { status: 400 });
+    return apiError('Invalid orderId or status.', 400);
   }
 
   const updates: Record<string, unknown> = {
@@ -96,15 +64,24 @@ export async function PATCH(request: Request) {
     .single();
 
   if (error) {
-    return NextResponse.json(
-      {
-        error:
-          error.message.includes('orders_order_status_check')
-            ? 'Please run supabase/migrations/003_order_statuses_and_tracking.sql in Supabase SQL Editor to enable "Processed" and "In Transit" statuses.'
-            : error.message,
-      },
-      { status: 500 }
+    logServerError('PATCH /api/admin/orders', error);
+    return apiError(
+      error.code === '23514'
+        ? 'Please run supabase/migrations/003_order_statuses_and_tracking.sql in Supabase SQL Editor to enable "Processed" and "In Transit" statuses.'
+        : 'Unable to update order status.',
+      500
     );
   }
-  return NextResponse.json({ order: mapSupabaseOrder(data) });
+
+  await recordAuditLog({
+    admin: auth.admin,
+    actorId: auth.user.id,
+    actorEmail: auth.user.email,
+    action: 'order.status_update',
+    entityType: 'order',
+    entityId: orderId,
+    details: { orderStatus, paymentStatus: paymentStatus ?? null },
+  });
+
+  return apiSuccess({ order: mapSupabaseOrder(data) });
 }

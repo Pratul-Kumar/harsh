@@ -1,119 +1,88 @@
-import { NextResponse } from 'next/server';
-import { checkoutSchema } from '@/lib/validations/schemas';
-import { SAMPLE_COUPONS } from '@/data/products';
-import { calculateShipping, generateOrderNumber } from '@/lib/utils/format';
+import { checkoutPayloadSchema } from '@/lib/validations/schemas';
+import { generateOrderNumber } from '@/lib/utils/format';
 import { addDemoOrder, getDemoOrders, getDemoProducts } from '@/data/store';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { sendOrderNotificationEmails } from '@/lib/email/orderEmails';
 import { mapSupabaseOrder } from '@/lib/utils/orderMapper';
-import type { Order, OrderItem } from '@/types/ecommerce';
+import { calculateAuthoritativeOrder } from '@/lib/utils/pricing';
+import { apiError, apiSuccess, logServerError } from '@/lib/utils/api';
+import type { Order } from '@/types/ecommerce';
+
+const recentCodKeys = new Map<string, { order: Order; expiresAt: number }>();
 
 export async function GET() {
-  const supabase = await createServerSupabaseClient();
-  if (supabase) {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    const { data, error } = await supabase
-      .from('orders')
-      .select('*, order_items(*)')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false });
+  try {
+    const supabase = await createServerSupabaseClient();
+    if (supabase) {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        return apiError('Unauthorized', 401);
+      }
+      const { data, error } = await supabase
+        .from('orders')
+        .select('*, order_items(*)')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false });
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      if (error) {
+        logServerError('GET /api/orders', error);
+        return apiError('Unable to load orders at this time.', 500);
+      }
+      return apiSuccess({ orders: (data ?? []).map(mapSupabaseOrder) });
     }
-    return NextResponse.json({ orders: (data ?? []).map(mapSupabaseOrder) });
+
+    return apiSuccess({ orders: getDemoOrders(), configured: false });
+  } catch (err) {
+    logServerError('GET /api/orders', err);
+    return apiError('Unable to load orders at this time.', 500);
   }
-
-  return NextResponse.json({ orders: getDemoOrders(), configured: false });
 }
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const parsed = checkoutSchema.safeParse(body);
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return apiError('Invalid request payload.', 400);
+    }
 
+    const parsed = checkoutPayloadSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || 'Invalid checkout details' },
-        { status: 400 }
+      return apiError(
+        parsed.error.issues[0]?.message || 'Invalid checkout details.',
+        400
       );
     }
-
-    const rawItems = Array.isArray(body.items) ? body.items : [];
-    if (rawItems.length === 0) {
-      return NextResponse.json(
-        { error: 'Your shopping bag is empty.' },
-        { status: 400 }
-      );
-    }
-
-    const catalogue = getDemoProducts();
-    const orderItems: OrderItem[] = [];
-    let subtotal = 0;
-
-    for (const item of rawItems) {
-      const product = catalogue.find((p) => p.id === item.productId);
-      if (!product) {
-        return NextResponse.json(
-          { error: `Product not found: ${item.productId}` },
-          { status: 400 }
-        );
-      }
-      const variant = product.variants.find((v) => v.size === item.size);
-      const qty = Math.max(1, Math.min(Number(item.quantity) || 1, 10));
-      if (!variant || variant.stock < qty) {
-        return NextResponse.json(
-          { error: `${product.name} (${item.size}) does not have enough stock.` },
-          { status: 400 }
-        );
-      }
-
-      subtotal += product.price * qty;
-      orderItems.push({
-        productId: product.id,
-        productName: product.name,
-        size: variant.size,
-        color: product.color,
-        unitPrice: product.price,
-        quantity: qty,
-        imageUrl: product.images[0],
-      });
-    }
-
-    const shippingFee = calculateShipping(subtotal);
-
-    let discountAmount = 0;
-    let appliedCouponCode: string | undefined;
-    if (typeof body.couponCode === 'string' && body.couponCode.trim()) {
-      const coupon = SAMPLE_COUPONS.find(
-        (c) => c.code === body.couponCode.trim().toUpperCase()
-      );
-      if (coupon && subtotal >= coupon.minOrderAmount) {
-        appliedCouponCode = coupon.code;
-        discountAmount =
-          coupon.discountType === 'percentage'
-            ? Math.round((subtotal * coupon.discountValue) / 100)
-            : Math.min(coupon.discountValue, subtotal);
-      }
-    }
-
-    const totalAmount = Math.max(0, subtotal + shippingFee - discountAmount);
 
     if (parsed.data.paymentMethod !== 'cod') {
-      return NextResponse.json(
-        {
-          error:
-            'Online / UPI payments must be created via /api/payments/razorpay/order and verified cryptographically.',
-        },
-        { status: 400 }
+      return apiError(
+        'Online / UPI payments must be created via /api/payments/razorpay/order and verified cryptographically.',
+        400
       );
     }
+
+    const idempotencyKey = parsed.data.idempotencyKey?.trim();
+    if (idempotencyKey) {
+      const cached = recentCodKeys.get(idempotencyKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        return apiSuccess({ order: cached.order, duplicate: true }, 200);
+      }
+    }
+
+    const pricing = calculateAuthoritativeOrder({
+      requestedItems: parsed.data.items,
+      catalogue: getDemoProducts(),
+      couponCode: parsed.data.couponCode,
+    });
+
+    if (!pricing.ok) {
+      return apiError(pricing.error, 400);
+    }
+
+    const { orderItems, subtotal, shippingFee, discountAmount, appliedCouponCode, totalAmount } =
+      pricing.data;
 
     const orderNumber = generateOrderNumber();
     const order: Order = {
@@ -151,29 +120,72 @@ export async function POST(request: Request) {
         data: { user },
       } = await supabase.auth.getUser();
 
-      const { data: insertedOrder, error: orderErr } = await admin
-        .from('orders')
-        .insert({
-          order_number: order.orderNumber,
-          user_id: user?.id ?? null,
-          customer_name: order.customerName,
-          customer_email: order.customerEmail,
-          customer_mobile: order.customerMobile,
-          shipping_address: order.shippingAddress,
-          subtotal: order.subtotal,
-          shipping_fee: order.shippingFee,
-          discount_amount: order.discountAmount,
-          coupon_code: order.couponCode ?? null,
-          total_amount: order.totalAmount,
-          payment_method: 'cod',
-          payment_status: 'pending',
-          order_status: 'Confirmed',
-        })
-        .select('id')
-        .single();
+      if (idempotencyKey) {
+        const { data: existingOrder, error: existingErr } = await admin
+          .from('orders')
+          .select('*, order_items(*)')
+          .eq('idempotency_key', idempotencyKey)
+          .maybeSingle();
 
-      if (orderErr) {
-        return NextResponse.json({ error: orderErr.message }, { status: 500 });
+        if (!existingErr && existingOrder) {
+          return apiSuccess(
+            { order: mapSupabaseOrder(existingOrder), duplicate: true },
+            200
+          );
+        }
+      }
+
+      const baseInsert = {
+        order_number: order.orderNumber,
+        user_id: user?.id ?? null,
+        customer_name: order.customerName,
+        customer_email: order.customerEmail,
+        customer_mobile: order.customerMobile,
+        shipping_address: order.shippingAddress,
+        subtotal: order.subtotal,
+        shipping_fee: order.shippingFee,
+        discount_amount: order.discountAmount,
+        coupon_code: order.couponCode ?? null,
+        total_amount: order.totalAmount,
+        payment_method: 'cod',
+        payment_status: 'pending',
+        order_status: 'Confirmed',
+      };
+
+      let insertedOrder: { id: string } | null = null;
+      let orderErr: { message: string; code?: string } | null = null;
+
+      if (idempotencyKey) {
+        const res = await admin
+          .from('orders')
+          .insert({ ...baseInsert, idempotency_key: idempotencyKey })
+          .select('id')
+          .single();
+        insertedOrder = res.data;
+        orderErr = res.error;
+
+        if (orderErr && (orderErr.code === '42703' || orderErr.code === 'PGRST204')) {
+          const fallbackRes = await admin
+            .from('orders')
+            .insert(baseInsert)
+            .select('id')
+            .single();
+          insertedOrder = fallbackRes.data;
+          orderErr = fallbackRes.error;
+        }
+      } else {
+        const res = await admin
+          .from('orders')
+          .insert(baseInsert)
+          .select('id')
+          .single();
+        insertedOrder = res.data;
+        orderErr = res.error;
+      }
+
+      if (orderErr || !insertedOrder) {
+        logServerError('POST /api/orders insert order', orderErr);
+        return apiError('Unable to persist order. Please try again.', 500);
       }
 
       const { error: itemsErr } = await admin.from('order_items').insert(
@@ -189,7 +201,8 @@ export async function POST(request: Request) {
       );
 
       if (itemsErr) {
-        return NextResponse.json({ error: itemsErr.message }, { status: 500 });
+        logServerError('POST /api/orders insert items', itemsErr);
+        return apiError('Unable to save order items. Please try again.', 500);
       }
 
       order.id = insertedOrder.id;
@@ -198,10 +211,18 @@ export async function POST(request: Request) {
       addDemoOrder(order);
     }
 
+    if (idempotencyKey) {
+      recentCodKeys.set(idempotencyKey, {
+        order,
+        expiresAt: Date.now() + 5 * 60 * 1000,
+      });
+    }
+
     const emailStatus = await sendOrderNotificationEmails(order);
 
-    return NextResponse.json({ order, emailStatus }, { status: 201 });
-  } catch {
-    return NextResponse.json({ error: 'Unable to create order' }, { status: 400 });
+    return apiSuccess({ order, emailStatus }, 201);
+  } catch (err) {
+    logServerError('POST /api/orders', err);
+    return apiError('Unable to create order.', 400);
   }
 }

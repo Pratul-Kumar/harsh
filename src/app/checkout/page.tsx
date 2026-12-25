@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { Check, Lock, AlertCircle, ShoppingBag } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
@@ -8,6 +8,54 @@ import { formatINR } from '@/lib/utils/format';
 import { checkoutSchema } from '@/lib/validations/schemas';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import type { Order, PaymentMethod } from '@/types/ecommerce';
+
+interface RazorpayHandlerResponse {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  order_id: string;
+  prefill: {
+    name: string;
+    email: string;
+    contact: string;
+  };
+  theme: { color: string };
+  handler: (response: RazorpayHandlerResponse) => void;
+  modal?: { ondismiss?: () => void };
+}
+
+interface RazorpayInstance {
+  open: () => void;
+  on: (event: string, cb: (res: { error?: { description?: string } }) => void) => void;
+}
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: RazorpayOptions) => RazorpayInstance;
+  }
+}
+
+function loadRazorpayScript(): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if (window.Razorpay) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 export default function CheckoutPage() {
   const {
@@ -35,9 +83,15 @@ export default function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
+  const idempotencyKeyRef = useRef<string>(
+    typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `lum-${Date.now()}`
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError('');
 
     const parsed = checkoutSchema.safeParse(form);
@@ -46,35 +100,39 @@ export default function CheckoutPage() {
       return;
     }
 
+    const checkoutPayload = {
+      ...parsed.data,
+      couponCode: coupon?.code,
+      idempotencyKey: idempotencyKeyRef.current,
+      items: cart.map((i) => ({
+        productId: i.productId,
+        size: i.size,
+        quantity: i.quantity,
+      })),
+    };
+
     setSubmitting(true);
     try {
       if (form.paymentMethod === 'cod') {
         const res = await fetch('/api/orders', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...parsed.data,
-            couponCode: coupon?.code,
-            items: cart.map((i) => ({
-              productId: i.productId,
-              size: i.size,
-              quantity: i.quantity,
-            })),
-          }),
+          body: JSON.stringify(checkoutPayload),
         });
         const data = await res.json();
         if (!res.ok) {
           setError(data.error || 'Unable to place order.');
+          setSubmitting(false);
           return;
         }
         setConfirmedOrder(data.order);
         clearCart();
+        setSubmitting(false);
       } else {
-        // Razorpay / UPI server-side order creation (never simulates payment!)
         const res = await fetch('/api/payments/razorpay/order', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ amount: finalTotal }),
+          body: JSON.stringify(checkoutPayload),
         });
         const data = await res.json();
         if (!res.ok) {
@@ -82,15 +140,72 @@ export default function CheckoutPage() {
             data.error ||
               'Online payment gateway is not configured yet. Please configure Razorpay environment variables or choose Cash on Delivery.'
           );
+          setSubmitting(false);
           return;
         }
-        setError(
-          `Razorpay order ${data.razorpayOrderId} initialized. Load Razorpay Checkout script with NEXT_PUBLIC_RAZORPAY_KEY_ID to complete payment.`
-        );
+
+        const loaded = await loadRazorpayScript();
+        if (!loaded || !window.Razorpay || !data.keyId) {
+          setError('Unable to load Razorpay Checkout. Please check your connection or choose Cash on Delivery.');
+          setSubmitting(false);
+          return;
+        }
+
+        const rzp = new window.Razorpay({
+          key: data.keyId,
+          amount: data.amount,
+          currency: data.currency || 'INR',
+          name: 'LUMISOLE',
+          description: 'Luxury Footwear Order',
+          order_id: data.razorpayOrderId,
+          prefill: {
+            name: parsed.data.fullName,
+            email: parsed.data.email,
+            contact: parsed.data.mobile,
+          },
+          theme: { color: '#44372D' },
+          handler: async (response) => {
+            try {
+              const verifyRes = await fetch('/api/payments/razorpay/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  ...response,
+                  checkout: checkoutPayload,
+                }),
+              });
+              const verifyData = await verifyRes.json();
+              if (!verifyRes.ok || !verifyData.verified || !verifyData.order) {
+                setError(verifyData.error || 'Payment verification failed. Please contact support.');
+                setSubmitting(false);
+                return;
+              }
+              setConfirmedOrder(verifyData.order);
+              clearCart();
+            } catch {
+              setError('Network error while verifying payment.');
+            } finally {
+              setSubmitting(false);
+            }
+          },
+          modal: {
+            ondismiss: () => {
+              setSubmitting(false);
+            },
+          },
+        });
+
+        rzp.on('payment.failed', (failure) => {
+          setError(
+            failure.error?.description || 'Payment failed or was cancelled. Please try again.'
+          );
+          setSubmitting(false);
+        });
+
+        rzp.open();
       }
     } catch {
       setError('Network error while processing checkout.');
-    } finally {
       setSubmitting(false);
     }
   };
@@ -110,7 +225,10 @@ export default function CheckoutPage() {
             Thank You, {confirmedOrder.customerName}
           </h1>
           <p className="text-sm text-[#8B8175]">
-            Your order <strong className="text-[#44372D]">{confirmedOrder.orderNumber}</strong> has been placed via Cash on Delivery.
+            Your order <strong className="text-[#44372D]">{confirmedOrder.orderNumber}</strong> has been placed{' '}
+            {confirmedOrder.paymentMethod === 'cod'
+              ? 'via Cash on Delivery.'
+              : 'and payment has been verified.'}
           </p>
           <div className="bg-[#F5F1E9] border border-[#E6DED1] p-5 text-left text-xs space-y-2">
             <div className="flex justify-between">
