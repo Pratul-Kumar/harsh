@@ -6,7 +6,19 @@ import Image from 'next/image';
 import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 
-export const HeroSection: React.FC = () => {
+interface HeroSectionProps {
+  eyebrow?: string;
+  headline?: string;
+  subheadline?: string;
+  heroImage?: string;
+}
+
+export const HeroSection: React.FC<HeroSectionProps> = ({
+  eyebrow = 'Indian Footwear House',
+  headline = 'Step Into Your Style.',
+  subheadline = 'Where timeless design meets everyday comfort. Discover footwear thoughtfully designed for every step.',
+  heroImage = '/images/campaigns/hero-footwear.jpg',
+}) => {
   const reduced = useReducedMotion();
   const sectionRef = useRef<HTMLElement | null>(null);
   const { scrollYProgress } = useScroll({
@@ -31,7 +43,7 @@ export const HeroSection: React.FC = () => {
               className="inline-flex items-center gap-3 text-[11px] tracking-[0.26em] uppercase text-[#8B8175] font-medium"
             >
               <span className="w-8 h-[1px] bg-[#C3A36B]" />
-              Indian Footwear House
+              {eyebrow}
             </motion.div>
 
             <motion.h1
@@ -40,7 +52,7 @@ export const HeroSection: React.FC = () => {
               transition={{ duration: 0.75, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
               className="font-serif text-4xl sm:text-6xl lg:text-[72px] font-medium text-[#44372D] leading-[1.02] tracking-tight"
             >
-              Step Into Your Style.
+              {headline}
             </motion.h1>
 
             <motion.p
@@ -49,7 +61,7 @@ export const HeroSection: React.FC = () => {
               transition={{ duration: 0.7, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
               className="text-base sm:text-lg text-[#8B8175] leading-relaxed max-w-md"
             >
-              Where timeless design meets everyday comfort. Discover footwear thoughtfully designed for every step.
+              {subheadline}
             </motion.p>
 
             <motion.div
@@ -93,7 +105,7 @@ export const HeroSection: React.FC = () => {
                 className="relative w-full h-full will-change-transform"
               >
                 <Image
-                  src="/images/campaigns/hero-footwear.jpg"
+                  src={heroImage || '/images/campaigns/hero-footwear.jpg'}
                   alt="LUMISOLE editorial footwear campaign on travertine stone"
                   fill
                   priority

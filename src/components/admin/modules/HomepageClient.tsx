@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Upload } from 'lucide-react';
 import {
   AdminButton,
   AdminCard,
@@ -11,6 +12,8 @@ import {
 export const HomepageClient: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const [tableMissing, setTableMissing] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
   const [form, setForm] = useState({
@@ -134,12 +137,50 @@ export const HomepageClient: React.FC = () => {
               <label className="block text-[10px] uppercase tracking-wider text-[#8B8175] mb-1">
                 Hero Image Path / URL
               </label>
-              <input
-                type="text"
-                value={form.heroImage}
-                onChange={(e) => setForm({ ...form, heroImage: e.target.value })}
-                className="w-full px-3 py-2 border border-[#E6DED1] rounded-[5px]"
-              />
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  value={form.heroImage}
+                  onChange={(e) => setForm({ ...form, heroImage: e.target.value })}
+                  className="flex-1 min-w-[200px] px-3 py-2 border border-[#E6DED1] rounded-[5px]"
+                />
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setUploading(true);
+                    try {
+                      const fd = new FormData();
+                      fd.append('file', file);
+                      const res = await fetch('/api/admin/upload', {
+                        method: 'POST',
+                        body: fd,
+                      });
+                      const data = await res.json();
+                      if (res.ok && data.url) {
+                        setForm((prev) => ({ ...prev, heroImage: data.url }));
+                        setFeedback({ text: 'Hero banner uploaded. Click Save to publish.' });
+                      } else {
+                        setFeedback({ text: data.error || 'Upload failed.', isError: true });
+                      }
+                    } finally {
+                      setUploading(false);
+                    }
+                  }}
+                />
+                <AdminButton
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => fileRef.current?.click()}
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  {uploading ? 'Uploading...' : 'Upload Banner'}
+                </AdminButton>
+              </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>

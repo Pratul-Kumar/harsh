@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import { StoreProvider } from '@/context/StoreContext';
 import { StorefrontChrome } from '@/components/layout/StorefrontChrome';
+import { getPublicHomepageSettings } from '@/lib/settings/storeSettings';
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://lumisole-footwear.vercel.app';
 
@@ -45,11 +46,13 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const homepage = await getPublicHomepageSettings();
+
   return (
     <html lang="en">
       <head>
@@ -62,7 +65,9 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen flex flex-col bg-[#F5F1E9] text-[#44372D] antialiased overflow-x-hidden">
         <StoreProvider>
-          <StorefrontChrome>{children}</StorefrontChrome>
+          <StorefrontChrome announcementText={homepage.announcementText}>
+            {children}
+          </StorefrontChrome>
         </StoreProvider>
       </body>
     </html>

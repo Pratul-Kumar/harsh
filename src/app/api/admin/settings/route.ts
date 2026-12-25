@@ -1,3 +1,4 @@
+import { revalidatePath } from 'next/cache';
 import { requireAdmin, recordAuditLog } from '@/lib/auth/adminGuard';
 import { invalidateStorefrontCache } from '@/lib/cache/redis';
 import { apiError, apiSuccess, logServerError } from '@/lib/utils/api';
@@ -96,6 +97,7 @@ export async function PUT(request: Request) {
     entityId: key,
   });
   await invalidateStorefrontCache();
+  revalidatePath('/', 'layout');
 
   return apiSuccess({ saved: true, settings: value });
 }

@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, Star } from 'lucide-react';
 import { getLiveProducts } from '@/lib/products/catalogue';
+import { getPublicHomepageSettings } from '@/lib/settings/storeSettings';
 import { ProductCard } from '@/components/products/ProductCard';
 import { FadeUp, StaggerGrid, StaggerItem } from '@/components/animations/MotionPrimitives';
 import { NewsletterForm } from '@/components/home/NewsletterForm';
@@ -59,14 +60,22 @@ const DEMO_EXPERIENCES = [
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
-  const allProducts = await getLiveProducts();
+  const [allProducts, homepage] = await Promise.all([
+    getLiveProducts(),
+    getPublicHomepageSettings(),
+  ]);
   const signatureProducts = allProducts.filter((p) => p.isBestseller).slice(0, 8);
   const newArrivals = allProducts.filter((p) => p.isNewArrival);
 
   return (
     <div>
       {/* SECTION 03: HERO CAMPAIGN (parallax + staggered entrance) */}
-      <HeroSection />
+      <HeroSection
+        eyebrow={homepage.heroEyebrow}
+        headline={homepage.heroHeadline}
+        subheadline={homepage.heroSubheadline}
+        heroImage={homepage.heroImage}
+      />
 
       {/* SECTION 04: SHOP BY CATEGORY */}
       <section className="py-20 lg:py-28 bg-[#EAE3D8]/50 border-b border-[#E6DED1]">
@@ -290,7 +299,7 @@ export default async function HomePage() {
                 The Brand Story
               </p>
               <h2 className="font-serif text-4xl sm:text-5xl text-[#44372D] leading-tight">
-                Elegance in Every Step.
+                {homepage.storyHeadline}
               </h2>
               <p className="text-base sm:text-lg text-[#8B8175] leading-relaxed">
                 LUMISOLE is built around the belief that great footwear should feel as beautiful as it looks. We bring together timeless aesthetics, thoughtful design and everyday comfort to create footwear that moves with you.
@@ -327,7 +336,7 @@ export default async function HomePage() {
                   Autumn / Resort Campaign
                 </p>
                 <h2 className="font-serif text-4xl sm:text-5xl lg:text-6xl leading-[1.06]">
-                  Designed to Move With You.
+                  {homepage.editorialHeadline}
                 </h2>
                 <p className="text-sm sm:text-base text-[#EAE3D8]/85 leading-relaxed max-w-md">
                   Architectural lines meet quiet comfort—crafted for unhurried mornings, gallery walks, and evenings that linger.

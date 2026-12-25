@@ -8,9 +8,10 @@ import { Footer } from '@/components/layout/Footer';
 import { CartDrawer } from '@/components/cart/CartDrawer';
 import { ToastViewport } from '@/components/layout/ToastViewport';
 
-export const StorefrontChrome: React.FC<{ children: React.ReactNode }> = ({
-  children,
-}) => {
+export const StorefrontChrome: React.FC<{
+  children: React.ReactNode;
+  announcementText?: string;
+}> = ({ children, announcementText }) => {
   const pathname = usePathname();
   const isAdminRoute = pathname?.startsWith('/admin');
 
@@ -26,7 +27,7 @@ export const StorefrontChrome: React.FC<{ children: React.ReactNode }> = ({
   return (
     <>
       <OpeningIntro />
-      <Navbar />
+      <Navbar announcementText={announcementText} />
       <CartDrawer />
       <ToastViewport />
       <main className="flex-1">{children}</main>

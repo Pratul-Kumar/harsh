@@ -21,7 +21,7 @@ import { createClient } from '@/lib/supabase/client';
 import { formatINR } from '@/lib/utils/format';
 import type { Product } from '@/types/ecommerce';
 
-const MARQUEE_TEXT =
+const DEFAULT_MARQUEE_TEXT =
   'DISCOVER EVERYDAY ELEGANCE  ✦  COMPLIMENTARY SHIPPING ON ORDERS ABOVE ₹999';
 
 const SHOP_DROPDOWN = [
@@ -40,7 +40,10 @@ const CENTER_LINKS = [
   { label: 'CONTACT', href: '/contact' },
 ];
 
-export const Navbar: React.FC = () => {
+export const Navbar: React.FC<{ announcementText?: string }> = ({
+  announcementText,
+}) => {
+  const marqueeText = announcementText?.trim() || DEFAULT_MARQUEE_TEXT;
   const pathname = usePathname();
   const router = useRouter();
   const { cartCount, wishlist, setCartDrawerOpen } = useStore();
@@ -164,7 +167,7 @@ export const Navbar: React.FC = () => {
         <div className="marquee-track text-[10px] sm:text-[11px] tracking-[0.22em] uppercase font-medium">
           {[0, 1, 2, 3].map((i) => (
             <span key={i} className="whitespace-nowrap px-10">
-              {MARQUEE_TEXT}
+              {marqueeText}
             </span>
           ))}
         </div>
