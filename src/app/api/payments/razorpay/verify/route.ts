@@ -3,6 +3,7 @@ import {
   isRazorpayConfigured,
   verifyRazorpayPaymentSignature,
 } from '@/lib/payments/razorpay';
+import { isOnlinePaymentEnabled } from '@/lib/payments/provider';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { generateOrderNumber } from '@/lib/utils/format';
@@ -22,6 +23,14 @@ const verifyRequestSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  if (!isOnlinePaymentEnabled()) {
+    return apiError(
+      'Online payment methods are currently disabled. Only Cash on Delivery (COD) is accepted.',
+      403,
+      { onlinePaymentsEnabled: false }
+    );
+  }
+
   if (!isRazorpayConfigured()) {
     return apiError('Razorpay is not configured on the server.', 503, {
       configured: false,
@@ -107,26 +116,60 @@ export async function POST(request: Request) {
         pinCode: checkout.pinCode,
       };
 
-      const { data: insertedOrder, error: orderErr } = await admin
+      const baseOrderRow = {
+        order_number: orderNumber,
+        user_id: user?.id ?? null,
+        customer_name: checkout.fullName,
+        customer_email: checkout.email,
+        customer_mobile: checkout.mobile,
+        shipping_address: shippingAddress,
+        subtotal,
+        shipping_fee: shippingFee,
+        discount_amount: discountAmount,
+        coupon_code: appliedCouponCode ?? null,
+        total_amount: totalAmount,
+        payment_method: checkout.paymentMethod,
+        payment_status: 'paid',
+        order_status: 'Confirmed',
+      };
+
+      let insertedOrder: { id: string } | null = null;
+      let orderErr: { message: string; code?: string } | null = null;
+
+      const withKeyRes = await admin
         .from('orders')
-        .insert({
-          order_number: orderNumber,
-          user_id: user?.id ?? null,
-          customer_name: checkout.fullName,
-          customer_email: checkout.email,
-          customer_mobile: checkout.mobile,
-          shipping_address: shippingAddress,
-          subtotal,
-          shipping_fee: shippingFee,
-          discount_amount: discountAmount,
-          coupon_code: appliedCouponCode ?? null,
-          total_amount: totalAmount,
-          payment_method: checkout.paymentMethod,
-          payment_status: 'paid',
-          order_status: 'Confirmed',
-        })
+        .insert({ ...baseOrderRow, idempotency_key: razorpay_order_id })
         .select('id')
         .single();
+      insertedOrder = withKeyRes.data;
+      orderErr = withKeyRes.error;
+
+      if (orderErr?.code === '23505') {
+        // Atomic duplicate protection: concurrent verification already created this order
+        const { data: concurrentOrder } = await admin
+          .from('orders')
+          .select('*, order_items(*)')
+          .eq('idempotency_key', razorpay_order_id)
+          .maybeSingle();
+
+        return apiSuccess({
+          verified: true,
+          duplicate: true,
+          order: concurrentOrder ? mapSupabaseOrder(concurrentOrder) : undefined,
+          razorpayOrderId: razorpay_order_id,
+          razorpayPaymentId: razorpay_payment_id,
+        });
+      }
+
+      if (orderErr && (orderErr.code === '42703' || orderErr.code === 'PGRST204')) {
+        const fallbackRes = await admin
+          .from('orders')
+          .insert(baseOrderRow)
+          .select('id')
+          .single();
+        insertedOrder = fallbackRes.data;
+        orderErr = fallbackRes.error;
+      }
 
       if (orderErr || !insertedOrder) {
         logServerError('POST /api/payments/razorpay/verify insert order', orderErr);

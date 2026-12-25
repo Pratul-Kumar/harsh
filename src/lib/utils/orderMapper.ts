@@ -52,6 +52,16 @@ interface RawOrderRow {
   paymentStatus?: string;
   order_status?: string;
   orderStatus?: string;
+  cancellation_reason?: string | null;
+  cancellationReason?: string;
+  cancelled_at?: string | null;
+  cancelledAt?: string;
+  cancelled_by_role?: string | null;
+  cancelledByRole?: string;
+  stock_restored?: boolean;
+  stockRestored?: boolean;
+  cod_collected_at?: string | null;
+  codCollectedAt?: string;
   created_at?: string;
   createdAt?: string;
 }
@@ -109,6 +119,11 @@ export function mapSupabaseOrder(input: unknown): Order {
     paymentMethod: (row.payment_method ?? row.paymentMethod ?? 'cod') as PaymentMethod,
     paymentStatus: (row.payment_status ?? row.paymentStatus ?? 'pending') as PaymentStatus,
     orderStatus: (row.order_status ?? row.orderStatus ?? 'Pending') as OrderStatus,
+    cancellationReason: row.cancellation_reason ?? row.cancellationReason ?? undefined,
+    cancelledAt: row.cancelled_at ?? row.cancelledAt ?? undefined,
+    cancelledByRole: row.cancelled_by_role ?? row.cancelledByRole ?? undefined,
+    stockRestored: Boolean(row.stock_restored ?? row.stockRestored ?? false),
+    codCollectedAt: row.cod_collected_at ?? row.codCollectedAt ?? undefined,
     createdAt: String(row.created_at ?? row.createdAt ?? new Date().toISOString()),
   };
 }

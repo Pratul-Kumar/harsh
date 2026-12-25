@@ -1,10 +1,19 @@
 import { getRazorpayClient, isRazorpayConfigured } from '@/lib/payments/razorpay';
+import { isOnlinePaymentEnabled } from '@/lib/payments/provider';
 import { checkoutPayloadSchema } from '@/lib/validations/schemas';
 import { getDemoProducts } from '@/data/store';
 import { calculateAuthoritativeOrder } from '@/lib/utils/pricing';
 import { apiError, apiSuccess, logServerError } from '@/lib/utils/api';
 
 export async function POST(request: Request) {
+  if (!isOnlinePaymentEnabled()) {
+    return apiError(
+      'Online payment methods are currently disabled. Only Cash on Delivery (COD) is accepted.',
+      403,
+      { onlinePaymentsEnabled: false }
+    );
+  }
+
   if (!isRazorpayConfigured()) {
     return apiError(
       'Razorpay is not configured on the server. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.',

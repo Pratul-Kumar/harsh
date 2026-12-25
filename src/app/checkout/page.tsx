@@ -2,60 +2,12 @@
 
 import React, { useRef, useState } from 'react';
 import Link from 'next/link';
-import { Check, Lock, AlertCircle, ShoppingBag } from 'lucide-react';
+import { Check, Lock, AlertCircle, ShoppingBag, Banknote } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
 import { formatINR } from '@/lib/utils/format';
 import { checkoutSchema } from '@/lib/validations/schemas';
 import { BrandLogo } from '@/components/ui/BrandLogo';
-import type { Order, PaymentMethod } from '@/types/ecommerce';
-
-interface RazorpayHandlerResponse {
-  razorpay_order_id: string;
-  razorpay_payment_id: string;
-  razorpay_signature: string;
-}
-
-interface RazorpayOptions {
-  key: string;
-  amount: number;
-  currency: string;
-  name: string;
-  description: string;
-  order_id: string;
-  prefill: {
-    name: string;
-    email: string;
-    contact: string;
-  };
-  theme: { color: string };
-  handler: (response: RazorpayHandlerResponse) => void;
-  modal?: { ondismiss?: () => void };
-}
-
-interface RazorpayInstance {
-  open: () => void;
-  on: (event: string, cb: (res: { error?: { description?: string } }) => void) => void;
-}
-
-declare global {
-  interface Window {
-    Razorpay?: new (options: RazorpayOptions) => RazorpayInstance;
-  }
-}
-
-function loadRazorpayScript(): Promise<boolean> {
-  if (typeof window === 'undefined') return Promise.resolve(false);
-  if (window.Razorpay) return Promise.resolve(true);
-
-  return new Promise((resolve) => {
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
+import type { Order } from '@/types/ecommerce';
 
 export default function CheckoutPage() {
   const {
@@ -77,7 +29,7 @@ export default function CheckoutPage() {
     city: '',
     state: '',
     pinCode: '',
-    paymentMethod: 'cod' as PaymentMethod,
+    paymentMethod: 'cod' as const,
   });
 
   const [submitting, setSubmitting] = useState(false);
@@ -94,7 +46,7 @@ export default function CheckoutPage() {
     if (submitting) return;
     setError('');
 
-    const parsed = checkoutSchema.safeParse(form);
+    const parsed = checkoutSchema.safeParse({ ...form, paymentMethod: 'cod' });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message || 'Please check your shipping details.');
       return;
@@ -102,6 +54,7 @@ export default function CheckoutPage() {
 
     const checkoutPayload = {
       ...parsed.data,
+      paymentMethod: 'cod' as const,
       couponCode: coupon?.code,
       idempotencyKey: idempotencyKeyRef.current,
       items: cart.map((i) => ({
@@ -113,97 +66,20 @@ export default function CheckoutPage() {
 
     setSubmitting(true);
     try {
-      if (form.paymentMethod === 'cod') {
-        const res = await fetch('/api/orders', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(checkoutPayload),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setError(data.error || 'Unable to place order.');
-          setSubmitting(false);
-          return;
-        }
-        setConfirmedOrder(data.order);
-        clearCart();
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(checkoutPayload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Unable to place order.');
         setSubmitting(false);
-      } else {
-        const res = await fetch('/api/payments/razorpay/order', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(checkoutPayload),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setError(
-            data.error ||
-              'Online payment gateway is not configured yet. Please configure Razorpay environment variables or choose Cash on Delivery.'
-          );
-          setSubmitting(false);
-          return;
-        }
-
-        const loaded = await loadRazorpayScript();
-        if (!loaded || !window.Razorpay || !data.keyId) {
-          setError('Unable to load Razorpay Checkout. Please check your connection or choose Cash on Delivery.');
-          setSubmitting(false);
-          return;
-        }
-
-        const rzp = new window.Razorpay({
-          key: data.keyId,
-          amount: data.amount,
-          currency: data.currency || 'INR',
-          name: 'LUMISOLE',
-          description: 'Luxury Footwear Order',
-          order_id: data.razorpayOrderId,
-          prefill: {
-            name: parsed.data.fullName,
-            email: parsed.data.email,
-            contact: parsed.data.mobile,
-          },
-          theme: { color: '#44372D' },
-          handler: async (response) => {
-            try {
-              const verifyRes = await fetch('/api/payments/razorpay/verify', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  ...response,
-                  checkout: checkoutPayload,
-                }),
-              });
-              const verifyData = await verifyRes.json();
-              if (!verifyRes.ok || !verifyData.verified || !verifyData.order) {
-                setError(verifyData.error || 'Payment verification failed. Please contact support.');
-                setSubmitting(false);
-                return;
-              }
-              setConfirmedOrder(verifyData.order);
-              clearCart();
-            } catch {
-              setError('Network error while verifying payment.');
-            } finally {
-              setSubmitting(false);
-            }
-          },
-          modal: {
-            ondismiss: () => {
-              setSubmitting(false);
-            },
-          },
-        });
-
-        rzp.on('payment.failed', (failure) => {
-          setError(
-            failure.error?.description || 'Payment failed or was cancelled. Please try again.'
-          );
-          setSubmitting(false);
-        });
-
-        rzp.open();
+        return;
       }
+      setConfirmedOrder(data.order);
+      clearCart();
+      setSubmitting(false);
     } catch {
       setError('Network error while processing checkout.');
       setSubmitting(false);
@@ -404,35 +280,26 @@ export default function CheckoutPage() {
               </div>
             </div>
 
-            {/* Payment Option */}
+            {/* Payment Option — COD Only */}
             <div className="pt-4 border-t border-[#E6DED1] space-y-3">
               <h3 className="font-serif text-2xl text-[#44372D]">Payment Method</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {[
-                  { id: 'cod', label: 'Cash on Delivery' },
-                  { id: 'upi', label: 'UPI (Razorpay)' },
-                  { id: 'razorpay', label: 'Cards / NetBanking' },
-                ].map((opt) => (
-                  <label
-                    key={opt.id}
-                    className={`p-3.5 border text-xs tracking-wider uppercase cursor-pointer flex items-center gap-2 ${
-                      form.paymentMethod === opt.id
-                        ? 'border-[#44372D] bg-[#F5F1E9] font-semibold'
-                        : 'border-[#E6DED1] hover:border-[#C3A36B]'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      checked={form.paymentMethod === opt.id}
-                      onChange={() =>
-                        setForm({ ...form, paymentMethod: opt.id as PaymentMethod })
-                      }
-                      className="accent-[#44372D]"
-                    />
-                    {opt.label}
-                  </label>
-                ))}
+              <div className="p-4 sm:p-5 rounded-[var(--radius-input)] border border-[#44372D] bg-[#F5F1E9]/60 flex items-start gap-3.5">
+                <div className="w-9 h-9 rounded-[6px] bg-[#44372D] text-[#C3A36B] flex items-center justify-center shrink-0 mt-0.5">
+                  <Banknote className="w-4 h-4" strokeWidth={1.6} />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs tracking-[0.14em] uppercase font-semibold text-[#44372D]">
+                      Cash on Delivery (COD)
+                    </span>
+                    <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 bg-[#C3A36B]/20 text-[#44372D] rounded">
+                      Active
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#8B8175] leading-relaxed">
+                    Payment is collected upon delivery. Pay in cash directly to our courier partner when your LUMISOLE order arrives.
+                  </p>
+                </div>
               </div>
             </div>
 

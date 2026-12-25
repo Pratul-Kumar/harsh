@@ -1,4 +1,4 @@
--- LUMISOLE Migration 004: Admin Audit Logs & Order Idempotency
+-- LUMISOLE Migration 004: Admin Audit Logs & Order/Payment Idempotency
 -- Additive & idempotent: safe to run on existing production databases.
 
 CREATE TABLE IF NOT EXISTS public.admin_audit_logs (
@@ -11,6 +11,9 @@ CREATE TABLE IF NOT EXISTS public.admin_audit_logs (
   details JSONB DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_created_at
+  ON public.admin_audit_logs (created_at DESC);
 
 ALTER TABLE public.admin_audit_logs ENABLE ROW LEVEL SECURITY;
 
@@ -42,3 +45,7 @@ ALTER TABLE public.orders
 CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency_key
   ON public.orders (idempotency_key)
   WHERE idempotency_key IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_unique_provider_order
+  ON public.payments (provider_order_id)
+  WHERE provider_order_id IS NOT NULL;

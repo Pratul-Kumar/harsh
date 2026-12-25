@@ -1,11 +1,38 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { LogOut, Plus, Trash2, Upload, Image as ImageIcon, X, Star } from 'lucide-react';
+import {
+  LogOut,
+  Plus,
+  Trash2,
+  Upload,
+  Image as ImageIcon,
+  X,
+  Star,
+  AlertTriangle,
+  CheckCircle2,
+} from 'lucide-react';
 import { formatINR } from '@/lib/utils/format';
 import { createClient } from '@/lib/supabase/client';
-import type { Order, OrderStatus, Product } from '@/types/ecommerce';
+import { isOrderCancellable, isValidStatusTransition } from '@/lib/orders/lifecycle';
+import type { InventoryMovement, Order, OrderStatus, Product } from '@/types/ecommerce';
+
+interface AdminVariantRow {
+  id: string;
+  productId: string;
+  productName: string;
+  productImage?: string;
+  category: string;
+  color: string;
+  size: string;
+  sku: string;
+  stock: number;
+  reservedQuantity: number;
+  availableStock: number;
+  lowStockThreshold: number;
+  isActive: boolean;
+}
 
 interface AdminDashboardClientProps {
   initialProducts: Product[];
@@ -34,10 +61,31 @@ export const AdminDashboardClient: React.FC<AdminDashboardClientProps> = ({
   const router = useRouter();
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [orders, setOrders] = useState<Order[]>(initialOrders);
-  const [tab, setTab] = useState<'overview' | 'products' | 'orders'>('overview');
+  const [tab, setTab] = useState<'overview' | 'products' | 'inventory' | 'orders'>('overview');
   const [statusMsg, setStatusMsg] = useState('');
   const [statusIsError, setStatusIsError] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
+
+  // Inventory tab state
+  const [variants, setVariants] = useState<AdminVariantRow[]>([]);
+  const [movements, setMovements] = useState<InventoryMovement[]>([]);
+  const [invLoading, setInvLoading] = useState(false);
+  const [invSearch, setInvSearch] = useState('');
+  const [invCategory, setInvCategory] = useState<'all' | 'shoes' | 'slippers'>('all');
+  const [invSize, setInvSize] = useState<string>('all');
+  const [invLowStockOnly, setInvLowStockOnly] = useState(false);
+  const [stockInputs, setStockInputs] = useState<Record<string, { qty: string; reason: string }>>({});
+  const [adjustBusyKey, setAdjustBusyKey] = useState<string | null>(null);
+  const [pendingSetConfirm, setPendingSetConfirm] = useState<{
+    variant: AdminVariantRow;
+    newQty: number;
+    reason: string;
+  } | null>(null);
+
+  // Orders filter state
+  const [orderSearch, setOrderSearch] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<string>('all');
+  const [orderDateFilter, setOrderDateFilter] = useState<string>('');
 
   // Add Product state
   const [newProduct, setNewProduct] = useState({
@@ -76,6 +124,156 @@ export const AdminDashboardClient: React.FC<AdminDashboardClientProps> = ({
   const showFeedback = (msg: string, isError = false) => {
     setStatusMsg(msg);
     setStatusIsError(isError);
+  };
+
+  const loadInventory = useCallback(async () => {
+    setInvLoading(true);
+    try {
+      const res = await fetch('/api/admin/inventory', { cache: 'no-store' });
+      const data = await res.json();
+      if (res.ok) {
+        setVariants(Array.isArray(data.variants) ? data.variants : []);
+        setMovements(Array.isArray(data.movements) ? data.movements : []);
+      } else {
+        showFeedback(data.error || 'Unable to load inventory.', true);
+      }
+    } catch {
+      showFeedback('Network error loading inventory.', true);
+    } finally {
+      setInvLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab === 'inventory' && variants.length === 0) {
+      loadInventory();
+    }
+  }, [tab, variants.length, loadInventory]);
+
+  const executeStockAdjust = async (
+    v: AdminVariantRow,
+    action: 'add' | 'reduce' | 'set' | 'threshold',
+    qtyNum: number,
+    reason: string
+  ) => {
+    const key = `${v.productId}-${v.size}`;
+    if (adjustBusyKey === key) return;
+    setAdjustBusyKey(key);
+    try {
+      const res = await fetch('/api/admin/inventory', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productId: v.productId,
+          size: v.size,
+          action,
+          quantity: action === 'threshold' ? undefined : qtyNum,
+          lowStockThreshold: action === 'threshold' ? qtyNum : undefined,
+          reason,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showFeedback(data.error || 'Stock update failed.', true);
+        return;
+      }
+      showFeedback(`Updated ${v.productName} (${v.size}) stock to ${data.newStock}.`);
+      await loadInventory();
+    } catch {
+      showFeedback('Network error while updating stock.', true);
+    } finally {
+      setAdjustBusyKey(null);
+    }
+  };
+
+  const handleStockAdjust = async (
+    v: AdminVariantRow,
+    action: 'add' | 'reduce' | 'set' | 'threshold'
+  ) => {
+    const key = `${v.productId}-${v.size}`;
+    const entry = stockInputs[key] ?? { qty: '5', reason: '' };
+    const qtyNum = Number(entry.qty);
+
+    if (!Number.isFinite(qtyNum) || qtyNum < 0) {
+      showFeedback('Quantity must be zero or greater.', true);
+      return;
+    }
+    if ((action === 'add' || action === 'reduce') && qtyNum <= 0) {
+      showFeedback('Quantity must be greater than zero.', true);
+      return;
+    }
+    if (action === 'reduce') {
+      if (!entry.reason || entry.reason.trim().length < 2) {
+        showFeedback('Please enter a reason before reducing stock.', true);
+        return;
+      }
+      if (v.stock - qtyNum < 0) {
+        showFeedback('Stock cannot be negative.', true);
+        return;
+      }
+      if (v.stock - qtyNum < v.reservedQuantity) {
+        showFeedback(
+          `Cannot reduce below reserved quantity (${v.reservedQuantity}).`,
+          true
+        );
+        return;
+      }
+    }
+    if (action === 'set') {
+      if (qtyNum < v.reservedQuantity) {
+        showFeedback(
+          `Stock cannot be set below reserved quantity (${v.reservedQuantity}).`,
+          true
+        );
+        return;
+      }
+      setPendingSetConfirm({
+        variant: v,
+        newQty: qtyNum,
+        reason: entry.reason?.trim() || 'Stock count reconciliation',
+      });
+      return;
+    }
+
+    const reason =
+      entry.reason?.trim() ||
+      (action === 'add' ? 'Stock replenishment' : 'Threshold update');
+    await executeStockAdjust(v, action, qtyNum, reason);
+  };
+
+  const handleMarkCodCollected = async (orderId: string) => {
+    const res = await fetch('/api/admin/orders', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId, markCodCollected: true }),
+    });
+    const data = await res.json();
+    if (res.ok && data.order) {
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? data.order : o)));
+      showFeedback('Marked COD payment as collected.');
+    } else {
+      showFeedback(data.error || 'Unable to update COD payment status.', true);
+    }
+  };
+
+  const handleAdminCancelOrder = async (orderId: string) => {
+    const res = await fetch('/api/admin/orders', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderId,
+        orderStatus: 'Cancelled',
+        cancellationReason: 'Cancelled by administrator',
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && data.order) {
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? data.order : o)));
+      showFeedback('Order cancelled and variant stock restored.');
+      if (tab === 'inventory') await loadInventory();
+    } else {
+      showFeedback(data.error || 'Unable to cancel order.', true);
+    }
   };
 
   const totalRevenue = orders
@@ -294,7 +492,7 @@ export const AdminDashboardClient: React.FC<AdminDashboardClientProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {(['overview', 'products', 'orders'] as const).map((t) => (
+            {(['overview', 'products', 'inventory', 'orders'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -629,85 +827,613 @@ export const AdminDashboardClient: React.FC<AdminDashboardClientProps> = ({
           </div>
         )}
 
-        {tab === 'orders' && (
-          <div className="bg-[#FFFFFF] border border-[#E6DED1] overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="border-b border-[#E6DED1] text-[11px] uppercase tracking-[0.14em] text-[#8B8175]">
-                <tr>
-                  <th className="p-4">Order #</th>
-                  <th className="p-4">Customer</th>
-                  <th className="p-4">Items &amp; Address</th>
-                  <th className="p-4">Total</th>
-                  <th className="p-4">Payment</th>
-                  <th className="p-4">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E6DED1]/70">
-                {orders.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="p-8 text-center text-[#8B8175]">
-                      No orders recorded yet.
-                    </td>
-                  </tr>
-                ) : (
-                  orders.map((o) => (
-                    <tr key={o.id}>
-                      <td className="p-4 font-medium text-[#44372D] whitespace-nowrap">
-                        <div>{o.orderNumber}</div>
-                        <div className="text-[11px] text-[#8B8175]">
-                          {new Date(o.createdAt).toLocaleDateString('en-IN')}
-                        </div>
-                      </td>
-                      <td className="p-4">
-                        <div className="font-medium text-[#44372D]">{o.customerName}</div>
-                        <div className="text-[11px] text-[#8B8175]">{o.customerEmail}</div>
-                        <div className="text-[11px] text-[#8B8175]">{o.customerMobile}</div>
-                      </td>
-                      <td className="p-4 text-xs text-[#8B8175] max-w-xs">
-                        {o.items?.length > 0 ? (
-                          <div className="space-y-0.5 text-[#44372D]">
-                            {o.items.map((it, idx) => (
-                              <div key={idx}>
-                                {it.productName} ({it.size}) × {it.quantity}
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <span>—</span>
-                        )}
-                        {o.shippingAddress?.city && (
-                          <div className="text-[11px] mt-1">
-                            {o.shippingAddress.city}, {o.shippingAddress.state} – {o.shippingAddress.pinCode}
-                          </div>
-                        )}
-                      </td>
-                      <td className="p-4 whitespace-nowrap font-medium text-[#44372D]">
-                        {formatINR(o.totalAmount ?? 0)}
-                      </td>
-                      <td className="p-4 uppercase text-xs whitespace-nowrap">
-                        <div>{o.paymentMethod}</div>
-                        <div className="text-[10px] text-[#8B8175]">{o.paymentStatus}</div>
-                      </td>
-                      <td className="p-4">
-                        <select
-                          value={o.orderStatus}
-                          onChange={(e) =>
-                            handleStatusChange(o.id, e.target.value as OrderStatus)
-                          }
-                          className="border border-[#E6DED1] rounded-[6px] px-2.5 py-1.5 text-xs bg-[#F5F1E9]/40 focus:outline-none focus:border-[#C3A36B]"
+        {tab === 'inventory' && (
+          <div className="space-y-6">
+            {/* Inventory Summary KPIs */}
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+              {[
+                { label: 'Total Products', value: products.length },
+                { label: 'Total Variants', value: variants.length },
+                {
+                  label: 'Available Units',
+                  value: variants.reduce((s, v) => s + v.availableStock, 0),
+                },
+                {
+                  label: 'Low-Stock Variants',
+                  value: variants.filter(
+                    (v) => v.availableStock > 0 && v.availableStock <= v.lowStockThreshold
+                  ).length,
+                },
+                {
+                  label: 'Out-of-Stock',
+                  value: variants.filter((v) => v.availableStock === 0).length,
+                },
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  className="bg-[#FFFFFF] border border-[#E6DED1] p-5 space-y-1.5"
+                >
+                  <p className="text-[10px] uppercase tracking-[0.16em] text-[#8B8175]">
+                    {stat.label}
+                  </p>
+                  <p className="font-serif text-3xl text-[#44372D]">{stat.value}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* Filters */}
+            <div className="bg-[#FFFFFF] border border-[#E6DED1] p-4 flex flex-wrap items-center gap-3">
+              <input
+                type="text"
+                value={invSearch}
+                onChange={(e) => setInvSearch(e.target.value)}
+                placeholder="Search product or SKU..."
+                className="flex-1 min-w-[200px] px-3.5 py-2 border border-[#E6DED1] text-xs"
+              />
+              <select
+                value={invCategory}
+                onChange={(e) =>
+                  setInvCategory(e.target.value as 'all' | 'shoes' | 'slippers')
+                }
+                className="px-3 py-2 border border-[#E6DED1] bg-[#FFFFFF] text-xs"
+              >
+                <option value="all">All Categories</option>
+                <option value="shoes">Shoes</option>
+                <option value="slippers">Slippers</option>
+              </select>
+              <select
+                value={invSize}
+                onChange={(e) => setInvSize(e.target.value)}
+                className="px-3 py-2 border border-[#E6DED1] bg-[#FFFFFF] text-xs"
+              >
+                <option value="all">All Sizes</option>
+                {Array.from(new Set(variants.map((v) => v.size))).map((sz) => (
+                  <option key={sz} value={sz}>
+                    {sz}
+                  </option>
+                ))}
+              </select>
+              <label className="inline-flex items-center gap-2 text-xs text-[#44372D] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={invLowStockOnly}
+                  onChange={(e) => setInvLowStockOnly(e.target.checked)}
+                />
+                Low / Out-of-Stock Only
+              </label>
+              <button
+                type="button"
+                onClick={loadInventory}
+                className="px-4 py-2 border border-[#E6DED1] text-xs uppercase tracking-wider hover:border-[#44372D]"
+              >
+                Refresh
+              </button>
+            </div>
+
+            {/* Variants Responsive List (Mobile Cards + Desktop Table) */}
+            {(() => {
+              const filteredVariants = variants.filter((v) => {
+                if (invCategory !== 'all' && v.category !== invCategory) return false;
+                if (invSize !== 'all' && v.size !== invSize) return false;
+                if (invLowStockOnly && v.availableStock > v.lowStockThreshold) return false;
+                if (
+                  invSearch.trim() &&
+                  !v.productName.toLowerCase().includes(invSearch.toLowerCase()) &&
+                  !v.sku.toLowerCase().includes(invSearch.toLowerCase())
+                )
+                  return false;
+                return true;
+              });
+
+              if (invLoading) {
+                return (
+                  <div className="bg-[#FFFFFF] border border-[#E6DED1] p-8 text-center text-sm text-[#8B8175]">
+                    Loading inventory...
+                  </div>
+                );
+              }
+
+              if (filteredVariants.length === 0) {
+                return (
+                  <div className="bg-[#FFFFFF] border border-[#E6DED1] p-8 text-center text-sm text-[#8B8175]">
+                    No product variants match your filters.
+                  </div>
+                );
+              }
+
+              return (
+                <>
+                  {/* Mobile Variant Cards */}
+                  <div className="md:hidden space-y-3">
+                    {filteredVariants.map((v) => {
+                      const key = `${v.productId}-${v.size}`;
+                      const entry = stockInputs[key] ?? { qty: '5', reason: '' };
+                      const isBusy = adjustBusyKey === key;
+                      const isLow = v.availableStock <= v.lowStockThreshold;
+                      return (
+                        <div
+                          key={key}
+                          className="bg-[#FFFFFF] border border-[#E6DED1] p-4 space-y-3"
                         >
-                          {ORDER_STATUSES.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
-                        </select>
+                          <div className="flex items-start gap-3">
+                            <img
+                              src={
+                                v.productImage || '/images/products/shoe-loafer-espresso.jpg'
+                              }
+                              alt={v.productName}
+                              className="w-14 h-16 object-cover border border-[#E6DED1] shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="font-medium text-sm text-[#44372D] truncate">
+                                {v.productName}
+                              </p>
+                              <p className="text-[11px] text-[#8B8175]">
+                                {v.sku} · {v.color} · {v.size}
+                              </p>
+                              <div className="mt-1.5 flex flex-wrap gap-2 text-[11px]">
+                                <span>Stock: {v.stock}</span>
+                                <span>Reserved: {v.reservedQuantity}</span>
+                                <span
+                                  className={
+                                    v.availableStock === 0
+                                      ? 'text-[#9E3B33] font-semibold'
+                                      : isLow
+                                      ? 'text-[#8C6D3F] font-semibold'
+                                      : 'text-[#44372D] font-semibold'
+                                  }
+                                >
+                                  Available: {v.availableStock}
+                                </span>
+                                <span className="text-[#8B8175]">
+                                  Threshold: ≤{v.lowStockThreshold}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              type="number"
+                              min={0}
+                              aria-label={`Quantity for ${v.productName} ${v.size}`}
+                              value={entry.qty}
+                              onChange={(e) =>
+                                setStockInputs((prev) => ({
+                                  ...prev,
+                                  [key]: { ...entry, qty: e.target.value },
+                                }))
+                              }
+                              className="px-2.5 py-2 border border-[#E6DED1] text-xs"
+                              placeholder="Qty"
+                            />
+                            <input
+                              type="text"
+                              aria-label={`Reason for ${v.productName} ${v.size}`}
+                              value={entry.reason}
+                              onChange={(e) =>
+                                setStockInputs((prev) => ({
+                                  ...prev,
+                                  [key]: { ...entry, reason: e.target.value },
+                                }))
+                              }
+                              placeholder="Reason (required for reduce)"
+                              className="px-2.5 py-2 border border-[#E6DED1] text-xs"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-2">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleStockAdjust(v, 'add')}
+                              className="py-2 bg-[#44372D] text-[#F5F1E9] text-[10px] uppercase tracking-wider disabled:opacity-50"
+                            >
+                              Add Stock
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleStockAdjust(v, 'reduce')}
+                              className="py-2 border border-[#9E3B33]/50 text-[#9E3B33] text-[10px] uppercase tracking-wider disabled:opacity-50"
+                            >
+                              Reduce Stock
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleStockAdjust(v, 'set')}
+                              className="py-2 border border-[#C3A36B] text-[#44372D] text-[10px] uppercase tracking-wider disabled:opacity-50"
+                            >
+                              Set Stock
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop Variants Table */}
+                  <div className="hidden md:block bg-[#FFFFFF] border border-[#E6DED1] overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="border-b border-[#E6DED1] text-[11px] uppercase tracking-[0.14em] text-[#8B8175]">
+                        <tr>
+                          <th className="p-4">Product &amp; SKU</th>
+                          <th className="p-4">Colour &amp; Size</th>
+                          <th className="p-4">Stock / Reserved / Avail</th>
+                          <th className="p-4">Threshold</th>
+                          <th className="p-4">Stock Controls</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#E6DED1]/70">
+                        {filteredVariants.map((v) => {
+                          const key = `${v.productId}-${v.size}`;
+                          const entry = stockInputs[key] ?? { qty: '5', reason: '' };
+                          const isBusy = adjustBusyKey === key;
+                          const isLow = v.availableStock <= v.lowStockThreshold;
+                          return (
+                            <tr key={key} data-variant-row={key}>
+                              <td className="p-4">
+                                <div className="flex items-center gap-3">
+                                  <img
+                                    src={
+                                      v.productImage ||
+                                      '/images/products/shoe-loafer-espresso.jpg'
+                                    }
+                                    alt={v.productName}
+                                    className="w-11 h-12 object-cover border border-[#E6DED1] shrink-0"
+                                  />
+                                  <div>
+                                    <div className="font-medium text-[#44372D]">
+                                      {v.productName}
+                                    </div>
+                                    <div className="text-[11px] text-[#8B8175]">
+                                      {v.sku} · {v.category}
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="p-4">
+                                <div className="font-medium text-[#44372D]">{v.size}</div>
+                                <div className="text-[11px] text-[#8B8175]">{v.color}</div>
+                              </td>
+                              <td className="p-4 text-xs space-y-0.5">
+                                <div className="text-[#8B8175]">
+                                  Current: <strong className="text-[#44372D]">{v.stock}</strong> ·
+                                  Reserved: <strong className="text-[#44372D]">{v.reservedQuantity}</strong>
+                                </div>
+                                <div
+                                  className={`inline-flex items-center gap-1 font-semibold ${
+                                    v.availableStock === 0
+                                      ? 'text-[#9E3B33]'
+                                      : isLow
+                                      ? 'text-[#8C6D3F]'
+                                      : 'text-[#44372D]'
+                                  }`}
+                                >
+                                  {isLow && <AlertTriangle className="w-3.5 h-3.5" />}
+                                  Available: {v.availableStock}
+                                </div>
+                              </td>
+                              <td className="p-4 text-xs text-[#8B8175]">
+                                ≤ {v.lowStockThreshold}
+                              </td>
+                              <td className="p-4">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    aria-label={`Quantity for ${v.productName} ${v.size}`}
+                                    value={entry.qty}
+                                    onChange={(e) =>
+                                      setStockInputs((prev) => ({
+                                        ...prev,
+                                        [key]: { ...entry, qty: e.target.value },
+                                      }))
+                                    }
+                                    className="w-16 px-2 py-1.5 border border-[#E6DED1] text-xs"
+                                  />
+                                  <input
+                                    type="text"
+                                    aria-label={`Reason for ${v.productName} ${v.size}`}
+                                    value={entry.reason}
+                                    onChange={(e) =>
+                                      setStockInputs((prev) => ({
+                                        ...prev,
+                                        [key]: { ...entry, reason: e.target.value },
+                                      }))
+                                    }
+                                    placeholder="Reason (required for reduce)"
+                                    className="w-40 px-2 py-1.5 border border-[#E6DED1] text-xs"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleStockAdjust(v, 'add')}
+                                    className="px-2.5 py-1.5 bg-[#44372D] text-[#F5F1E9] text-[10px] uppercase tracking-wider disabled:opacity-50"
+                                  >
+                                    Add Stock
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleStockAdjust(v, 'reduce')}
+                                    className="px-2.5 py-1.5 border border-[#9E3B33]/50 text-[#9E3B33] text-[10px] uppercase tracking-wider disabled:opacity-50"
+                                  >
+                                    Reduce Stock
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleStockAdjust(v, 'set')}
+                                    className="px-2.5 py-1.5 border border-[#C3A36B] text-[#44372D] text-[10px] uppercase tracking-wider disabled:opacity-50"
+                                  >
+                                    Set Stock
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              );
+            })()}
+
+            {/* Confirm Set Stock Modal */}
+            {pendingSetConfirm && (
+              <div
+                className="fixed inset-0 z-50 bg-[#44372D]/50 backdrop-blur-xs flex items-center justify-center p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Confirm Set Stock"
+              >
+                <div className="bg-[#FFFFFF] border border-[#E6DED1] max-w-md w-full p-6 space-y-4 shadow-2xl">
+                  <p className="text-[10px] tracking-[0.22em] uppercase text-[#C3A36B] font-semibold">
+                    Confirm Inventory Override
+                  </p>
+                  <h3 className="font-serif text-2xl text-[#44372D]">
+                    Set Absolute Stock
+                  </h3>
+                  <p className="text-xs text-[#8B8175] leading-relaxed">
+                    Update{' '}
+                    <strong className="text-[#44372D]">
+                      {pendingSetConfirm.variant.productName} ({pendingSetConfirm.variant.size})
+                    </strong>{' '}
+                    from{' '}
+                    <strong className="text-[#44372D]">
+                      {pendingSetConfirm.variant.stock}
+                    </strong>{' '}
+                    to{' '}
+                    <strong className="text-[#44372D]">
+                      {pendingSetConfirm.newQty}
+                    </strong>{' '}
+                    units?
+                  </p>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setPendingSetConfirm(null)}
+                      className="px-4 py-2 border border-[#E6DED1] text-xs uppercase tracking-wider text-[#44372D]"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const target = pendingSetConfirm;
+                        setPendingSetConfirm(null);
+                        await executeStockAdjust(
+                          target.variant,
+                          'set',
+                          target.newQty,
+                          target.reason
+                        );
+                      }}
+                      className="px-5 py-2 bg-[#44372D] text-[#F5F1E9] text-xs uppercase tracking-wider font-semibold"
+                    >
+                      Confirm Set Stock
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Recent Stock Movements */}
+            <div className="bg-[#FFFFFF] border border-[#E6DED1] overflow-x-auto">
+              <div className="p-4 border-b border-[#E6DED1]">
+                <h3 className="font-serif text-xl text-[#44372D]">
+                  Recent Stock Movements
+                </h3>
+              </div>
+              <table className="w-full text-xs text-left">
+                <thead className="border-b border-[#E6DED1] text-[10px] uppercase tracking-[0.14em] text-[#8B8175]">
+                  <tr>
+                    <th className="p-3">Time</th>
+                    <th className="p-3">Product</th>
+                    <th className="p-3">Type</th>
+                    <th className="p-3">Change</th>
+                    <th className="p-3">Reason</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E6DED1]/60">
+                  {movements.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="p-6 text-center text-[#8B8175]">
+                        No stock movements recorded yet.
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    movements.slice(0, 20).map((m) => (
+                      <tr key={m.id}>
+                        <td className="p-3 text-[#8B8175]">
+                          {new Date(m.createdAt).toLocaleString('en-IN')}
+                        </td>
+                        <td className="p-3 font-medium text-[#44372D]">
+                          {m.productName} ({m.size})
+                        </td>
+                        <td className="p-3 uppercase">{m.movementType}</td>
+                        <td className="p-3 font-semibold">
+                          {m.previousQuantity} → {m.newQuantity} ({m.quantity > 0 ? `+${m.quantity}` : m.quantity})
+                        </td>
+                        <td className="p-3 text-[#8B8175]">{m.reason || '—'}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {tab === 'orders' && (
+          <div className="space-y-4">
+            <div className="bg-[#FFFFFF] border border-[#E6DED1] p-4 flex flex-wrap items-center gap-3">
+              <input
+                type="text"
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+                placeholder="Search order # or customer..."
+                className="flex-1 min-w-[200px] px-3.5 py-2 border border-[#E6DED1] text-xs"
+              />
+              <select
+                value={orderStatusFilter}
+                onChange={(e) => setOrderStatusFilter(e.target.value)}
+                className="px-3 py-2 border border-[#E6DED1] bg-[#FFFFFF] text-xs"
+              >
+                <option value="all">All Statuses</option>
+                {ORDER_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="date"
+                value={orderDateFilter}
+                onChange={(e) => setOrderDateFilter(e.target.value)}
+                className="px-3 py-2 border border-[#E6DED1] bg-[#FFFFFF] text-xs"
+              />
+            </div>
+
+            <div className="bg-[#FFFFFF] border border-[#E6DED1] overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="border-b border-[#E6DED1] text-[11px] uppercase tracking-[0.14em] text-[#8B8175]">
+                  <tr>
+                    <th className="p-4">Order #</th>
+                    <th className="p-4">Customer</th>
+                    <th className="p-4">Items &amp; Address</th>
+                    <th className="p-4">Total</th>
+                    <th className="p-4">COD Collection</th>
+                    <th className="p-4">Status &amp; Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E6DED1]/70">
+                  {orders
+                    .filter((o) => {
+                      if (orderStatusFilter !== 'all' && o.orderStatus !== orderStatusFilter)
+                        return false;
+                      if (
+                        orderDateFilter &&
+                        !o.createdAt.startsWith(orderDateFilter)
+                      )
+                        return false;
+                      if (
+                        orderSearch.trim() &&
+                        !o.orderNumber.toLowerCase().includes(orderSearch.toLowerCase()) &&
+                        !o.customerName.toLowerCase().includes(orderSearch.toLowerCase())
+                      )
+                        return false;
+                      return true;
+                    })
+                    .map((o) => (
+                      <tr key={o.id}>
+                        <td className="p-4 font-medium text-[#44372D] whitespace-nowrap">
+                          <div>{o.orderNumber}</div>
+                          <div className="text-[11px] text-[#8B8175]">
+                            {new Date(o.createdAt).toLocaleDateString('en-IN')}
+                          </div>
+                        </td>
+                        <td className="p-4">
+                          <div className="font-medium text-[#44372D]">{o.customerName}</div>
+                          <div className="text-[11px] text-[#8B8175]">{o.customerEmail}</div>
+                          <div className="text-[11px] text-[#8B8175]">{o.customerMobile}</div>
+                        </td>
+                        <td className="p-4 text-xs text-[#8B8175] max-w-xs">
+                          {o.items?.length > 0 ? (
+                            <div className="space-y-0.5 text-[#44372D]">
+                              {o.items.map((it, idx) => (
+                                <div key={idx}>
+                                  {it.productName} ({it.size}) × {it.quantity}
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <span>—</span>
+                          )}
+                          {o.cancellationReason && (
+                            <div className="text-[11px] text-[#9E3B33] mt-1">
+                              Reason: {o.cancellationReason}
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-4 whitespace-nowrap font-medium text-[#44372D]">
+                          {formatINR(o.totalAmount ?? 0)}
+                        </td>
+                        <td className="p-4 text-xs whitespace-nowrap space-y-1">
+                          <div className="uppercase">{o.paymentMethod}</div>
+                          <div className="text-[10px] text-[#8B8175]">
+                            {o.paymentStatus === 'paid'
+                              ? 'Collected'
+                              : 'Pending Collection'}
+                          </div>
+                          {o.paymentMethod === 'cod' &&
+                            o.paymentStatus !== 'paid' &&
+                            o.orderStatus !== 'Cancelled' && (
+                              <button
+                                type="button"
+                                onClick={() => handleMarkCodCollected(o.id)}
+                                className="inline-flex items-center gap-1 px-2 py-1 border border-[#C3A36B] text-[10px] uppercase tracking-wider text-[#44372D] hover:bg-[#C3A36B]/20"
+                              >
+                                <CheckCircle2 className="w-3 h-3" />
+                                Mark Collected
+                              </button>
+                            )}
+                        </td>
+                        <td className="p-4 space-y-2">
+                          <select
+                            value={o.orderStatus}
+                            onChange={(e) =>
+                              handleStatusChange(o.id, e.target.value as OrderStatus)
+                            }
+                            className="border border-[#E6DED1] rounded-[6px] px-2.5 py-1.5 text-xs bg-[#F5F1E9]/40 focus:outline-none focus:border-[#C3A36B]"
+                          >
+                            {ORDER_STATUSES.filter((s) =>
+                              isValidStatusTransition(o.orderStatus, s)
+                            ).map((s) => (
+                              <option key={s} value={s}>
+                                {s}
+                              </option>
+                            ))}
+                          </select>
+                          {isOrderCancellable(o.orderStatus) && (
+                            <div>
+                              <button
+                                type="button"
+                                onClick={() => handleAdminCancelOrder(o.id)}
+                                className="text-[10px] uppercase tracking-wider text-[#9E3B33] hover:underline"
+                              >
+                                Cancel &amp; Restore Stock
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>

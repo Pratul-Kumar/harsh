@@ -24,6 +24,11 @@ import { SAMPLE_PRODUCTS } from '@/data/products';
 import { ProductCard } from '@/components/products/ProductCard';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { formatINR } from '@/lib/utils/format';
+import {
+  CANCELLATION_REASONS,
+  getCancellationBlockMessage,
+  isOrderCancellable,
+} from '@/lib/orders/lifecycle';
 import type { Order } from '@/types/ecommerce';
 
 type TabId = 'overview' | 'orders' | 'wishlist' | 'addresses' | 'settings';
@@ -51,6 +56,57 @@ export default function AccountPage() {
   const [loading, setLoading] = useState(true);
   const [ordersError, setOrdersError] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [cancelReason, setCancelReason] = useState<string>(CANCELLATION_REASONS[0]);
+  const [cancelCustomReason, setCancelCustomReason] = useState('');
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelFeedback, setCancelFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const handleCancelOrder = async (order: Order) => {
+    const finalReason =
+      cancelReason === 'Other'
+        ? cancelCustomReason.trim() || 'Other'
+        : cancelReason;
+    setCancelBusy(true);
+    setCancelFeedback(null);
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: finalReason }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCancelFeedback({
+          type: 'error',
+          text: data.error || 'Unable to cancel this order.',
+        });
+        return;
+      }
+      setShowCancelConfirm(false);
+      setCancelCustomReason('');
+      setCancelFeedback({
+        type: 'success',
+        text: data.alreadyCancelled
+          ? 'This order was already cancelled.'
+          : 'Order cancelled and reserved stock has been restored.',
+      });
+      if (data.order) {
+        setSelectedOrder(data.order);
+      }
+      await loadAccount();
+    } catch {
+      setCancelFeedback({
+        type: 'error',
+        text: 'Network error while cancelling order.',
+      });
+    } finally {
+      setCancelBusy(false);
+    }
+  };
 
   const loadAccount = useCallback(async () => {
     setLoading(true);
@@ -360,48 +416,89 @@ export default function AccountPage() {
               </div>
             ) : (
               <div className="space-y-3">
-                {recentOrders.map((order) => (
-                  <div
-                    key={order.id}
-                    className="bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors hover:border-[#C3A36B]"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2.5 flex-wrap">
-                        <p className="text-xs tracking-[0.16em] uppercase text-[#C3A36B] font-semibold">
-                          {order.orderNumber}
-                        </p>
-                        <span className="text-[11px] text-[#8B8175]">
-                          · {new Date(order.createdAt).toLocaleDateString('en-IN')}
-                        </span>
+                {recentOrders.map((order) => {
+                  const firstItem = order.items?.[0];
+                  const eligible = isOrderCancellable(order.orderStatus);
+                  const paymentLabel =
+                    order.paymentStatus === 'paid'
+                      ? 'Paid'
+                      : order.paymentMethod === 'cod'
+                      ? 'COD · Pending Collection'
+                      : order.paymentStatus;
+                  return (
+                    <div
+                      key={order.id}
+                      className="bg-[#FFFFFF] border border-[#E6DED1] rounded-[var(--radius-product)] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors hover:border-[#C3A36B]"
+                    >
+                      <div className="flex items-start gap-3.5 min-w-0">
+                        {firstItem?.imageUrl && (
+                          <div className="w-14 h-16 shrink-0 border border-[#E6DED1] bg-[#EAE3D8]/40 rounded-[6px] overflow-hidden">
+                            <img
+                              src={firstItem.imageUrl}
+                              alt={firstItem.productName}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                        )}
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-xs tracking-[0.16em] uppercase text-[#C3A36B] font-semibold">
+                              {order.orderNumber}
+                            </p>
+                            <span className="text-[11px] text-[#8B8175]">
+                              · {new Date(order.createdAt).toLocaleDateString('en-IN')}
+                            </span>
+                          </div>
+                          <p className="text-sm text-[#44372D] truncate">
+                            {order.items?.length > 0
+                              ? order.items
+                                  .map((i) => `${i.productName} (${i.size} × ${i.quantity})`)
+                                  .join(', ')
+                              : `${order.paymentMethod?.toUpperCase()} Order`}
+                          </p>
+                          <p className="text-[11px] text-[#8B8175]">{paymentLabel}</p>
+                        </div>
                       </div>
-                      <p className="text-sm text-[#44372D]">
-                        {order.items?.length > 0
-                          ? order.items.map((i) => `${i.productName} (${i.size})`).join(', ')
-                          : `${order.paymentMethod?.toUpperCase()} Order`}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                        <span
+                          className={`px-3 py-1 rounded-[6px] border text-[10px] uppercase tracking-[0.14em] font-semibold ${
+                            STATUS_BADGE_STYLES[order.orderStatus] ??
+                            'bg-[#F5F1E9] text-[#44372D] border-[#E6DED1]'
+                          }`}
+                        >
+                          {order.orderStatus}
+                        </span>
+                        <span className="font-semibold text-sm text-[#44372D]">
+                          {formatINR(order.totalAmount)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedOrder(order);
+                            setShowCancelConfirm(false);
+                            setCancelFeedback(null);
+                          }}
+                          className="px-3.5 py-1.5 rounded-[var(--radius-button)] border border-[#E6DED1] text-[11px] uppercase tracking-[0.12em] text-[#44372D] hover:border-[#44372D] transition-colors"
+                        >
+                          Details
+                        </button>
+                        {eligible && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedOrder(order);
+                              setShowCancelConfirm(true);
+                              setCancelFeedback(null);
+                            }}
+                            className="px-3.5 py-1.5 rounded-[var(--radius-button)] border border-[#9E3B33]/40 text-[11px] uppercase tracking-[0.12em] text-[#9E3B33] hover:bg-[#9E3B33]/10 transition-colors"
+                          >
+                            Cancel
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-3.5 shrink-0">
-                      <span
-                        className={`px-3 py-1 rounded-[6px] border text-[10px] uppercase tracking-[0.14em] font-semibold ${
-                          STATUS_BADGE_STYLES[order.orderStatus] ??
-                          'bg-[#F5F1E9] text-[#44372D] border-[#E6DED1]'
-                        }`}
-                      >
-                        {order.orderStatus}
-                      </span>
-                      <span className="font-semibold text-sm text-[#44372D]">
-                        {formatINR(order.totalAmount)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedOrder(order)}
-                        className="px-3.5 py-1.5 rounded-[var(--radius-button)] border border-[#E6DED1] text-[11px] uppercase tracking-[0.12em] text-[#44372D] hover:border-[#44372D] transition-colors"
-                      >
-                        Track
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
@@ -560,8 +657,20 @@ export default function AccountPage() {
             <div className="space-y-1.5 text-xs text-[#8B8175]">
               <p>
                 <strong className="text-[#44372D]">Payment:</strong>{' '}
-                {selectedOrder.paymentMethod.toUpperCase()} ({selectedOrder.paymentStatus})
+                {selectedOrder.paymentMethod.toUpperCase()} (
+                {selectedOrder.paymentStatus === 'paid'
+                  ? 'Paid'
+                  : selectedOrder.paymentMethod === 'cod'
+                  ? 'Pending Collection on Delivery'
+                  : selectedOrder.paymentStatus}
+                )
               </p>
+              {selectedOrder.cancellationReason && (
+                <p>
+                  <strong className="text-[#9E3B33]">Cancellation Reason:</strong>{' '}
+                  {selectedOrder.cancellationReason}
+                </p>
+              )}
               {selectedOrder.shippingAddress?.city && (
                 <p>
                   <strong className="text-[#44372D]">Ship To:</strong>{' '}
@@ -587,6 +696,99 @@ export default function AccountPage() {
                 <span>Total</span>
                 <span>{formatINR(selectedOrder.totalAmount)}</span>
               </div>
+            </div>
+
+            {cancelFeedback && (
+              <div
+                className={`p-3 rounded-[6px] text-xs border ${
+                  cancelFeedback.type === 'success'
+                    ? 'bg-[#C3A36B]/15 border-[#C3A36B] text-[#44372D]'
+                    : 'bg-[#9E3B33]/10 border-[#9E3B33]/30 text-[#9E3B33]'
+                }`}
+              >
+                {cancelFeedback.text}
+              </div>
+            )}
+
+            {/* Order Cancellation Section */}
+            <div className="border-t border-[#E6DED1] pt-4 space-y-3">
+              {isOrderCancellable(selectedOrder.orderStatus) ? (
+                !showCancelConfirm ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowCancelConfirm(true)}
+                    className="w-full py-2.5 rounded-[var(--radius-button)] border border-[#9E3B33]/50 text-[#9E3B33] text-xs uppercase tracking-[0.15em] font-semibold hover:bg-[#9E3B33]/10 transition-colors"
+                  >
+                    Cancel Order
+                  </button>
+                ) : (
+                  <div className="bg-[#F5F1E9] border border-[#E6DED1] rounded-[8px] p-4 space-y-3">
+                    <p className="text-xs font-semibold text-[#44372D] uppercase tracking-wider">
+                      Confirm Order Cancellation
+                    </p>
+                    <div>
+                      <label className="block text-[10px] uppercase tracking-wider text-[#8B8175] mb-1">
+                        Reason for cancellation
+                      </label>
+                      <select
+                        value={cancelReason}
+                        onChange={(e) => setCancelReason(e.target.value)}
+                        className="w-full px-3 py-2 border border-[#E6DED1] bg-[#FFFFFF] text-xs rounded-[6px]"
+                      >
+                        {CANCELLATION_REASONS.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {cancelReason === 'Other' && (
+                      <input
+                        type="text"
+                        value={cancelCustomReason}
+                        onChange={(e) => setCancelCustomReason(e.target.value)}
+                        placeholder="Please share a brief reason"
+                        className="w-full px-3 py-2 border border-[#E6DED1] bg-[#FFFFFF] text-xs rounded-[6px]"
+                      />
+                    )}
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={cancelBusy}
+                        onClick={() => setShowCancelConfirm(false)}
+                        className="px-4 py-2 border border-[#E6DED1] bg-[#FFFFFF] text-[11px] uppercase tracking-wider text-[#44372D] rounded-[6px]"
+                      >
+                        Keep Order
+                      </button>
+                      <button
+                        type="button"
+                        disabled={cancelBusy}
+                        onClick={() => handleCancelOrder(selectedOrder)}
+                        className="px-4 py-2 bg-[#9E3B33] text-[#FFFFFF] text-[11px] uppercase tracking-wider font-semibold rounded-[6px] disabled:opacity-60"
+                      >
+                        {cancelBusy ? 'Cancelling...' : 'Confirm Cancel'}
+                      </button>
+                    </div>
+                  </div>
+                )
+              ) : (
+                selectedOrder.orderStatus !== 'Cancelled' && (
+                  <p className="text-[11px] text-[#8B8175] leading-relaxed">
+                    {getCancellationBlockMessage(selectedOrder.orderStatus)}{' '}
+                    <Link href="/contact" className="underline text-[#44372D]">
+                      Contact Support
+                    </Link>
+                    {selectedOrder.orderStatus === 'Delivered' && (
+                      <>
+                        {' · '}
+                        <Link href="/policies/returns" className="underline text-[#44372D]">
+                          Return Policy
+                        </Link>
+                      </>
+                    )}
+                  </p>
+                )
+              )}
             </div>
           </div>
         </div>

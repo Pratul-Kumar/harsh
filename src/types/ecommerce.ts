@@ -12,12 +12,44 @@ export type OrderStatus =
   | 'Cancelled';
 
 export type PaymentMethod = 'cod' | 'upi' | 'razorpay';
-export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';
+export type PaymentStatus =
+  | 'pending'
+  | 'pending_collection'
+  | 'paid'
+  | 'failed'
+  | 'refunded';
 
 export interface ProductVariant {
+  id?: string;
   size: string;
+  colour?: string;
   sku: string;
   stock: number;
+  reservedQuantity?: number;
+  lowStockThreshold?: number;
+  isActive?: boolean;
+}
+
+export interface InventoryMovement {
+  id: string;
+  variantId?: string;
+  productId?: string;
+  productName: string;
+  size: string;
+  movementType:
+    | 'restock'
+    | 'deduction'
+    | 'adjustment'
+    | 'cancellation_restore'
+    | 'initial';
+  quantity: number;
+  previousQuantity: number;
+  newQuantity: number;
+  referenceType?: string;
+  referenceId?: string;
+  reason?: string;
+  createdByEmail?: string;
+  createdAt: string;
 }
 
 export interface Product {
@@ -96,6 +128,11 @@ export interface Order {
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
   orderStatus: OrderStatus;
+  cancellationReason?: string;
+  cancelledAt?: string;
+  cancelledByRole?: string;
+  stockRestored?: boolean;
+  codCollectedAt?: string;
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
   createdAt: string;

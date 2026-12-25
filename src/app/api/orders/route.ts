@@ -6,6 +6,11 @@ import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { sendOrderNotificationEmails } from '@/lib/email/orderEmails';
 import { mapSupabaseOrder } from '@/lib/utils/orderMapper';
 import { calculateAuthoritativeOrder } from '@/lib/utils/pricing';
+import { isPaymentMethodAllowed } from '@/lib/payments/provider';
+import {
+  deductDemoOrderStock,
+  recordDemoStatusHistory,
+} from '@/lib/inventory/storeInventory';
 import { apiError, apiSuccess, logServerError } from '@/lib/utils/api';
 import type { Order } from '@/types/ecommerce';
 
@@ -53,6 +58,13 @@ export async function POST(request: Request) {
       return apiError(
         parsed.error.issues[0]?.message || 'Invalid checkout details.',
         400
+      );
+    }
+
+    if (!isPaymentMethodAllowed(parsed.data.paymentMethod)) {
+      return apiError(
+        'Online payment methods are currently disabled. Only Cash on Delivery (COD) is available.',
+        403
       );
     }
 
@@ -108,107 +120,151 @@ export async function POST(request: Request) {
       couponCode: appliedCouponCode,
       totalAmount,
       paymentMethod: 'cod',
-      paymentStatus: 'pending',
-      orderStatus: 'Confirmed',
+      paymentStatus: 'pending_collection',
+      orderStatus: 'Pending',
       createdAt: new Date().toISOString(),
     };
 
     const supabase = await createServerSupabaseClient();
     const admin = createAdminSupabaseClient();
+
     if (supabase && admin) {
       const {
         data: { user },
       } = await supabase.auth.getUser();
 
-      if (idempotencyKey) {
-        const { data: existingOrder, error: existingErr } = await admin
-          .from('orders')
-          .select('*, order_items(*)')
-          .eq('idempotency_key', idempotencyKey)
-          .maybeSingle();
-
-        if (!existingErr && existingOrder) {
-          return apiSuccess(
-            { order: mapSupabaseOrder(existingOrder), duplicate: true },
-            200
-          );
+      // Try atomic PostgreSQL RPC (Migration 005) first
+      const { data: rpcData, error: rpcError } = await admin.rpc(
+        'place_cod_order_atomic',
+        {
+          p_order_number: order.orderNumber,
+          p_user_id: user?.id ?? null,
+          p_customer_name: order.customerName,
+          p_customer_email: order.customerEmail,
+          p_customer_mobile: order.customerMobile,
+          p_shipping_address: order.shippingAddress,
+          p_subtotal: order.subtotal,
+          p_shipping_fee: order.shippingFee,
+          p_discount_amount: order.discountAmount,
+          p_coupon_code: order.couponCode ?? null,
+          p_total_amount: order.totalAmount,
+          p_idempotency_key: idempotencyKey ?? null,
+          p_items: orderItems.map((it) => ({
+            product_id: it.productId,
+            product_name: it.productName,
+            size: it.size,
+            color: it.color,
+            unit_price: it.unitPrice,
+            quantity: it.quantity,
+            image_url: it.imageUrl,
+          })),
         }
-      }
+      );
 
-      const baseInsert = {
-        order_number: order.orderNumber,
-        user_id: user?.id ?? null,
-        customer_name: order.customerName,
-        customer_email: order.customerEmail,
-        customer_mobile: order.customerMobile,
-        shipping_address: order.shippingAddress,
-        subtotal: order.subtotal,
-        shipping_fee: order.shippingFee,
-        discount_amount: order.discountAmount,
-        coupon_code: order.couponCode ?? null,
-        total_amount: order.totalAmount,
-        payment_method: 'cod',
-        payment_status: 'pending',
-        order_status: 'Confirmed',
-      };
-
-      let insertedOrder: { id: string } | null = null;
-      let orderErr: { message: string; code?: string } | null = null;
-
-      if (idempotencyKey) {
-        const res = await admin
-          .from('orders')
-          .insert({ ...baseInsert, idempotency_key: idempotencyKey })
-          .select('id')
-          .single();
-        insertedOrder = res.data;
-        orderErr = res.error;
-
-        if (orderErr && (orderErr.code === '42703' || orderErr.code === 'PGRST204')) {
-          const fallbackRes = await admin
+      if (!rpcError && rpcData) {
+        const result = rpcData as {
+          ok?: boolean;
+          duplicate?: boolean;
+          order_id?: string;
+        };
+        if (result.duplicate && result.order_id) {
+          const { data: existing } = await admin
             .from('orders')
-            .insert(baseInsert)
-            .select('id')
+            .select('*, order_items(*)')
+            .eq('id', result.order_id)
             .single();
-          insertedOrder = fallbackRes.data;
-          orderErr = fallbackRes.error;
+          if (existing) {
+            return apiSuccess(
+              { order: mapSupabaseOrder(existing), duplicate: true },
+              200
+            );
+          }
         }
+        if (result.order_id) {
+          order.id = result.order_id;
+          order.userId = user?.id ?? null;
+        }
+      } else if (rpcError && rpcError.code !== '42883' && rpcError.code !== 'PGRST202') {
+        // Real domain error from RPC (e.g. Insufficient stock)
+        logServerError('POST /api/orders rpc', rpcError);
+        const msg = rpcError.message?.includes('Insufficient stock')
+          ? rpcError.message
+          : 'Unable to place order. Please check stock and try again.';
+        return apiError(msg, 400);
       } else {
-        const res = await admin
+        // Graceful fallback if Migration 005 RPC has not been applied yet
+        if (idempotencyKey) {
+          const { data: existingOrder, error: existingErr } = await admin
+            .from('orders')
+            .select('*, order_items(*)')
+            .eq('idempotency_key', idempotencyKey)
+            .maybeSingle();
+
+          if (!existingErr && existingOrder) {
+            return apiSuccess(
+              { order: mapSupabaseOrder(existingOrder), duplicate: true },
+              200
+            );
+          }
+        }
+
+        const baseInsert = {
+          order_number: order.orderNumber,
+          user_id: user?.id ?? null,
+          customer_name: order.customerName,
+          customer_email: order.customerEmail,
+          customer_mobile: order.customerMobile,
+          shipping_address: order.shippingAddress,
+          subtotal: order.subtotal,
+          shipping_fee: order.shippingFee,
+          discount_amount: order.discountAmount,
+          coupon_code: order.couponCode ?? null,
+          total_amount: order.totalAmount,
+          payment_method: 'cod',
+          payment_status: 'pending',
+          order_status: 'Pending',
+        };
+
+        const { data: insertedOrder, error: orderErr } = await admin
           .from('orders')
           .insert(baseInsert)
           .select('id')
           .single();
-        insertedOrder = res.data;
-        orderErr = res.error;
+
+        if (orderErr || !insertedOrder) {
+          logServerError('POST /api/orders fallback insert', orderErr);
+          return apiError('Unable to persist order. Please try again.', 500);
+        }
+
+        await admin.from('order_items').insert(
+          orderItems.map((it) => ({
+            order_id: insertedOrder.id,
+            product_name: it.productName,
+            size: it.size,
+            color: it.color,
+            unit_price: it.unitPrice,
+            quantity: it.quantity,
+            image_url: it.imageUrl,
+          }))
+        );
+
+        order.id = insertedOrder.id;
+        order.userId = user?.id ?? null;
       }
-
-      if (orderErr || !insertedOrder) {
-        logServerError('POST /api/orders insert order', orderErr);
-        return apiError('Unable to persist order. Please try again.', 500);
-      }
-
-      const { error: itemsErr } = await admin.from('order_items').insert(
-        orderItems.map((it) => ({
-          order_id: insertedOrder.id,
-          product_name: it.productName,
-          size: it.size,
-          color: it.color,
-          unit_price: it.unitPrice,
-          quantity: it.quantity,
-          image_url: it.imageUrl,
-        }))
-      );
-
-      if (itemsErr) {
-        logServerError('POST /api/orders insert items', itemsErr);
-        return apiError('Unable to save order items. Please try again.', 500);
-      }
-
-      order.id = insertedOrder.id;
-      order.userId = user?.id ?? null;
     } else {
+      // Demo / test store: atomic stock deduction before persisting order
+      const stockRes = deductDemoOrderStock(orderItems, order.id);
+      if (!stockRes.ok) {
+        return apiError(stockRes.error, 400);
+      }
       addDemoOrder(order);
+      recordDemoStatusHistory({
+        orderId: order.id,
+        previousStatus: null,
+        newStatus: 'Pending',
+        changedByEmail: order.customerEmail,
+        note: 'COD order placed',
+      });
     }
 
     if (idempotencyKey) {

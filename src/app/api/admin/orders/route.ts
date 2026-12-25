@@ -1,5 +1,6 @@
 import { requireAdmin, recordAuditLog } from '@/lib/auth/adminGuard';
 import { mapSupabaseOrder } from '@/lib/utils/orderMapper';
+import { isValidStatusTransition } from '@/lib/orders/lifecycle';
 import { apiError, apiSuccess, logServerError } from '@/lib/utils/api';
 import type { OrderStatus } from '@/types/ecommerce';
 
@@ -39,19 +40,101 @@ export async function PATCH(request: Request) {
   }
 
   const body = await request.json().catch(() => null);
-  const { orderId, orderStatus, paymentStatus } = body ?? {};
-  if (!orderId || !ALLOWED_STATUSES.includes(orderStatus)) {
-    return apiError('Invalid orderId or status.', 400);
+  const { orderId, orderStatus, paymentStatus, markCodCollected, cancellationReason } =
+    body ?? {};
+
+  if (!orderId) {
+    return apiError('Order ID is required.', 400);
+  }
+
+  const { data: currentOrder, error: fetchErr } = await auth.admin
+    .from('orders')
+    .select('*, order_items(*)')
+    .eq('id', orderId)
+    .maybeSingle();
+
+  if (fetchErr || !currentOrder) {
+    return apiError('Order not found.', 404);
+  }
+
+  const currentStatus = currentOrder.order_status as OrderStatus;
+
+  if (orderStatus !== undefined) {
+    if (!ALLOWED_STATUSES.includes(orderStatus)) {
+      return apiError('Invalid order status.', 400);
+    }
+
+    if (!isValidStatusTransition(currentStatus, orderStatus)) {
+      return apiError(
+        `Invalid status transition: cannot move from ${currentStatus} to ${orderStatus}.`,
+        400
+      );
+    }
+
+    // If cancelling, use atomic cancellation RPC so inventory is restored safely
+    if (orderStatus === 'Cancelled') {
+      const reason =
+        typeof cancellationReason === 'string' && cancellationReason.trim()
+          ? cancellationReason.trim()
+          : 'Cancelled by administrator';
+
+      const { data: rpcRes, error: rpcErr } = await auth.admin.rpc('cancel_order_atomic', {
+        p_order_id: orderId,
+        p_actor_id: auth.user.id,
+        p_actor_email: auth.user.email ?? '',
+        p_actor_role: 'admin',
+        p_reason: reason,
+      });
+
+      if (rpcErr && rpcErr.code !== '42883' && rpcErr.code !== 'PGRST202') {
+        logServerError('PATCH /api/admin/orders cancel rpc', rpcErr);
+        return apiError('Unable to cancel order.', 500);
+      }
+
+      if (!rpcErr && rpcRes) {
+        const resObj = rpcRes as { ok?: boolean; status?: number; error?: string };
+        if (!resObj.ok) {
+          return apiError(
+            resObj.error || 'Order cannot be cancelled.',
+            resObj.status === 409 ? 409 : 400
+          );
+        }
+        const { data: updated } = await auth.admin
+          .from('orders')
+          .select('*, order_items(*)')
+          .eq('id', orderId)
+          .single();
+
+        await recordAuditLog({
+          admin: auth.admin,
+          actorId: auth.user.id,
+          actorEmail: auth.user.email,
+          action: 'order.cancel',
+          entityType: 'order',
+          entityId: orderId,
+          details: { previousStatus: currentStatus, reason },
+        });
+
+        return apiSuccess({ order: mapSupabaseOrder(updated) });
+      }
+    }
   }
 
   const updates: Record<string, unknown> = {
-    order_status: orderStatus,
     updated_at: new Date().toISOString(),
   };
 
-  if (
+  if (orderStatus) {
+    updates.order_status = orderStatus;
+  }
+
+  if (markCodCollected === true) {
+    updates.payment_status = 'paid';
+    updates.cod_collected_at = new Date().toISOString();
+    updates.cod_collected_by = auth.user.id;
+  } else if (
     paymentStatus &&
-    ['pending', 'paid', 'failed', 'refunded'].includes(paymentStatus)
+    ['pending', 'pending_collection', 'paid', 'failed', 'refunded'].includes(paymentStatus)
   ) {
     updates.payment_status = paymentStatus;
   }
@@ -65,22 +148,31 @@ export async function PATCH(request: Request) {
 
   if (error) {
     logServerError('PATCH /api/admin/orders', error);
-    return apiError(
-      error.code === '23514'
-        ? 'Please run supabase/migrations/003_order_statuses_and_tracking.sql in Supabase SQL Editor to enable "Processed" and "In Transit" statuses.'
-        : 'Unable to update order status.',
-      500
-    );
+    return apiError('Unable to update order.', 500);
+  }
+
+  if (orderStatus && orderStatus !== currentStatus) {
+    await auth.admin.from('order_status_history').insert({
+      order_id: orderId,
+      previous_status: currentStatus,
+      new_status: orderStatus,
+      changed_by: auth.user.id,
+      changed_by_email: auth.user.email ?? null,
+    });
   }
 
   await recordAuditLog({
     admin: auth.admin,
     actorId: auth.user.id,
     actorEmail: auth.user.email,
-    action: 'order.status_update',
+    action: markCodCollected ? 'order.cod_collected' : 'order.status_update',
     entityType: 'order',
     entityId: orderId,
-    details: { orderStatus, paymentStatus: paymentStatus ?? null },
+    details: {
+      previousStatus: currentStatus,
+      orderStatus: orderStatus ?? currentStatus,
+      markCodCollected: Boolean(markCodCollected),
+    },
   });
 
   return apiSuccess({ order: mapSupabaseOrder(data) });
