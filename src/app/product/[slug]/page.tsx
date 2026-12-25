@@ -1,8 +1,10 @@
 import React from 'react';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { SAMPLE_PRODUCTS } from '@/data/products';
+import { getLiveProductBySlug, getLiveProducts } from '@/lib/products/catalogue';
 import { ProductDetailClient } from '@/components/products/ProductDetailClient';
+
+export const dynamic = 'force-dynamic';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -10,7 +12,7 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const product = SAMPLE_PRODUCTS.find((p) => p.slug === slug);
+  const product = await getLiveProductBySlug(slug);
   if (!product) return { title: 'Product Not Found' };
   return {
     title: product.name,
@@ -26,15 +28,18 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function ProductPage({ params }: PageProps) {
   const { slug } = await params;
-  const product = SAMPLE_PRODUCTS.find((p) => p.slug === slug);
+  const [product, allProducts] = await Promise.all([
+    getLiveProductBySlug(slug),
+    getLiveProducts(),
+  ]);
 
   if (!product) {
     notFound();
   }
 
-  const relatedProducts = SAMPLE_PRODUCTS.filter(
-    (p) => p.category === product.category && p.id !== product.id
-  ).slice(0, 4);
+  const relatedProducts = allProducts
+    .filter((p) => p.category === product.category && p.id !== product.id)
+    .slice(0, 4);
 
   const inStock = product.variants.some((v) => v.stock > 0);
   const jsonLd = {

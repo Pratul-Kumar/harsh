@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { requireAdmin, recordAuditLog } from '@/lib/auth/adminGuard';
-import { getDemoProducts } from '@/data/store';
+import { getLiveProducts } from '@/lib/products/catalogue';
 import {
   adjustDemoVariantStock,
   getDemoInventoryMovements,
@@ -92,8 +92,8 @@ export async function GET() {
       return apiSuccess({ variants, movements });
     }
 
-    // Fallback to catalogue variants if Supabase product_variants is empty
-    const products = getDemoProducts();
+    // Fallback to live products (which merge Supabase product IDs with sample variants)
+    const products = await getLiveProducts();
     const variants = products.flatMap((p) =>
       p.variants.map((v) => {
         const reserved = v.reservedQuantity ?? 0;
@@ -116,9 +116,26 @@ export async function GET() {
       })
     );
 
+    const movements = (dbMovements ?? []).map((m) => ({
+      id: String(m.id),
+      variantId: m.variant_id ? String(m.variant_id) : undefined,
+      productId: m.product_id ? String(m.product_id) : undefined,
+      productName: String(m.product_name ?? ''),
+      size: String(m.size ?? ''),
+      movementType: m.movement_type,
+      quantity: Number(m.quantity ?? 0),
+      previousQuantity: Number(m.previous_quantity ?? 0),
+      newQuantity: Number(m.new_quantity ?? 0),
+      referenceType: m.reference_type ?? undefined,
+      referenceId: m.reference_id ?? undefined,
+      reason: m.reason ?? undefined,
+      createdByEmail: m.created_by_email ?? undefined,
+      createdAt: String(m.created_at ?? new Date().toISOString()),
+    }));
+
     return apiSuccess({
       variants,
-      movements: getDemoInventoryMovements(),
+      movements: movements.length > 0 ? movements : getDemoInventoryMovements(),
     });
   } catch (err) {
     logServerError('GET /api/admin/inventory', err);
@@ -151,13 +168,36 @@ export async function POST(request: Request) {
         ? 'Stock count reconciliation'
         : 'Threshold update');
 
-    // Check if product_variants row exists in Supabase
-    const { data: variantRow } = await auth.admin
+    // Check if product_variants row exists in Supabase; if missing, auto-seed from live/sample product
+    let { data: variantRow } = await auth.admin
       .from('product_variants')
       .select('*, products(name)')
       .eq('product_id', productId)
       .eq('size', size)
       .maybeSingle();
+
+    if (!variantRow) {
+      const liveProd = (await getLiveProducts()).find((p) => p.id === productId);
+      const sampleVar = liveProd?.variants.find((v) => v.size === size);
+      if (liveProd && sampleVar) {
+        const { data: seeded } = await auth.admin
+          .from('product_variants')
+          .upsert(
+            {
+              product_id: productId,
+              size,
+              sku: sampleVar.sku,
+              stock: sampleVar.stock,
+            },
+            { onConflict: 'product_id,size' }
+          )
+          .select('*, products(name)')
+          .maybeSingle();
+        if (seeded) {
+          variantRow = seeded;
+        }
+      }
+    }
 
     if (variantRow) {
       const currentStock = Number(variantRow.stock ?? 0);

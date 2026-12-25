@@ -1,6 +1,7 @@
 import { checkoutPayloadSchema } from '@/lib/validations/schemas';
 import { generateOrderNumber } from '@/lib/utils/format';
-import { addDemoOrder, getDemoOrders, getDemoProducts } from '@/data/store';
+import { addDemoOrder, getDemoOrders } from '@/data/store';
+import { getLiveProducts } from '@/lib/products/catalogue';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { sendOrderNotificationEmails } from '@/lib/email/orderEmails';
@@ -83,9 +84,10 @@ export async function POST(request: Request) {
       }
     }
 
+    const catalogue = await getLiveProducts();
     const pricing = calculateAuthoritativeOrder({
       requestedItems: parsed.data.items,
-      catalogue: getDemoProducts(),
+      catalogue,
       couponCode: parsed.data.couponCode,
     });
 
